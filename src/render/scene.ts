@@ -26,8 +26,9 @@ export class GameScene {
   constructor(container: HTMLElement) {
     this.scene = new THREE.Scene();
 
-    this.camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
-    this.camera.position.set(0, 0.35, 9.6);
+    this.camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
+    // Keep full 4×4×4 wireframe in frame on tall phone viewports
+    this.camera.position.set(0, 0.2, 11.2);
     this.camera.lookAt(0, 0, 0);
 
     this.renderer = new THREE.WebGLRenderer({

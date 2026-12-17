@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { SIZE, coordOf } from '../engine/grid';
 import type { Board } from '../engine/types';
 import { styleForValue, textColorForValue } from './colors';
@@ -13,8 +12,8 @@ function makeNumberTexture(value: number): THREE.CanvasTexture {
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
   ctx.clearRect(0, 0, size, size);
-  // Soft face plate so digits stay crisp on translucent tiles
-  ctx.fillStyle = 'rgba(255,255,255,0.12)';
+  // Light face plate so dark digits stay high-contrast on low-value tiles
+  ctx.fillStyle = value <= 4 ? 'rgba(255,255,255,0.55)' : 'rgba(255,255,255,0.16)';
   const pad = 28;
   roundRect(ctx, pad, pad, size - pad * 2, size - pad * 2, 36);
   ctx.fill();
@@ -65,7 +64,9 @@ export class TileRenderer {
   constructor(cellSize: number) {
     this.cellSize = cellSize;
     const s = cellSize * TILE_SCALE;
-    this.geo = new RoundedBoxGeometry(s, s, s, 3, s * 0.14);
+    // BoxGeometry keeps crisp per-face UVs so numerals read on all 6 sides.
+    // Soft rounded look comes from the face-plate texture + lighting.
+    this.geo = new THREE.BoxGeometry(s, s, s);
   }
 
   private tex(value: number): THREE.CanvasTexture {
@@ -90,18 +91,22 @@ export class TileRenderer {
 
   private makeMesh(value: number): THREE.Mesh {
     const style = styleForValue(value);
-    const mat = new THREE.MeshStandardMaterial({
-      color: style.color,
-      emissive: style.emissive,
-      emissiveIntensity: style.emissiveIntensity,
-      transparent: style.opacity < 1,
-      opacity: style.opacity,
-      roughness: 0.42,
-      metalness: 0.08,
-      map: this.tex(value),
-      depthWrite: style.opacity >= 0.95,
+    const map = this.tex(value);
+    const mats = Array.from({ length: 6 }, () => {
+      const m = new THREE.MeshStandardMaterial({
+        color: style.color,
+        emissive: style.emissive,
+        emissiveIntensity: style.emissiveIntensity,
+        transparent: style.opacity < 1,
+        opacity: style.opacity,
+        roughness: 0.4,
+        metalness: 0.08,
+        map,
+        depthWrite: style.opacity >= 0.95,
+      });
+      return m;
     });
-    const mesh = new THREE.Mesh(this.geo, mat);
+    const mesh = new THREE.Mesh(this.geo, mats);
     mesh.castShadow = false;
     mesh.receiveShadow = false;
     return mesh;
