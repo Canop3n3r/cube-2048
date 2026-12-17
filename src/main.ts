@@ -89,14 +89,16 @@ function doSwipe(dir: ScreenDir): void {
   refreshHud();
 
   const fromBoard = prev.board;
-  const toBoard = out.state.board;
+  const mergedBoard = out.move?.board ?? out.state.board;
+  const finalBoard = out.state.board;
   const slides = out.move?.slides ?? [];
   const spawnIndex = out.spawn?.index ?? null;
 
   scene.animateMove(
     fromBoard,
     slides,
-    toBoard,
+    mergedBoard,
+    finalBoard,
     spawnIndex,
     prev.orientation,
     out.state.orientation,

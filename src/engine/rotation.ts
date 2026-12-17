@@ -159,11 +159,11 @@ export function screenToLocalAxis(
 }
 
 /**
- * Apply a 90° tumble in the swipe direction (world space), then compose onto orientation.
- * Swipe right → −90° about Y (front face tumbles right).
- * Swipe left  → +90° about Y
- * Swipe up    → +90° about X
- * Swipe down  → −90° about X
+ * Apply a 90° tumble matching the swipe (near face follows the finger).
+ * Swipe right → +90° about Y (front moves right with the swipe)
+ * Swipe left  → −90° about Y
+ * Swipe up    → −90° about X
+ * Swipe down  → +90° about X
  */
 export function tumbleOrientation(
   orientation: Orientation,
@@ -172,16 +172,16 @@ export function tumbleOrientation(
   let rot: Orientation;
   switch (dir) {
     case 'right':
-      rot = ROT_Y_NEG;
-      break;
-    case 'left':
       rot = ROT_Y_POS;
       break;
+    case 'left':
+      rot = ROT_Y_NEG;
+      break;
     case 'up':
-      rot = ROT_X_POS;
+      rot = ROT_X_NEG;
       break;
     case 'down':
-      rot = ROT_X_NEG;
+      rot = ROT_X_POS;
       break;
   }
   const next = matMul(rot, orientation).map((x) => Math.round(x)) as unknown as Orientation;

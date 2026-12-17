@@ -103,8 +103,15 @@ export class GameScene {
     this.applyRootRotation();
   }
 
+  private rollOnDone: (() => void) | null = null;
+
   /** Animate 90° tumble from previous discrete orientation to next. */
-  animateRoll(from: Orientation, to: Orientation, duration = 0.28): void {
+  animateRoll(
+    from: Orientation,
+    to: Orientation,
+    duration = 0.32,
+    onDone?: () => void,
+  ): void {
     this.rollFrom = this.orientationToQuat(from);
     this.rollTo = this.orientationToQuat(to);
     this.discreteQuat.copy(this.rollTo);
@@ -113,13 +120,15 @@ export class GameScene {
     this.animatingRoll = true;
     this.rollT = 0;
     this.rollDuration = duration;
+    this.rollOnDone = onDone ?? null;
   }
 
   /** Apply free-orbit delta (radians) during hold-drag. */
   orbitDrag(dx: number, dy: number): void {
     if (this.animatingRoll) return;
-    const qx = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), dx);
-    const qy = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), dy);
+    // Drag right → rotate content with the finger (natural grab).
+    const qx = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -dx);
+    const qy = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -dy);
     this.targetOrbit.premultiply(qx).premultiply(qy);
     this.targetOrbit.normalize();
   }
@@ -150,17 +159,27 @@ export class GameScene {
     this.tiles.sync(board, spawnIndex);
   }
 
+  /**
+   * Play a readable move: slide tiles first (cube held still), then 90° roll, then spawn pop.
+   * Sequencing makes tile travel easy to track before the cube reorients.
+   */
   animateMove(
     fromBoard: Board,
     slides: TileSlide[],
-    toBoard: Board,
+    mergedBoard: Board,
+    finalBoard: Board,
     spawnIndex: number | null | undefined,
     fromOri: Orientation,
     toOri: Orientation,
     onDone: () => void,
   ): void {
-    this.animateRoll(fromOri, toOri);
-    this.tiles.animateSlides(fromBoard, slides, toBoard, spawnIndex, 260, onDone);
+    this.setOrientationImmediate(fromOri);
+    this.tiles.animateSlides(fromBoard, slides, mergedBoard, null, 420, () => {
+      this.animateRoll(fromOri, toOri, 0.34, () => {
+        this.tiles.sync(finalBoard, spawnIndex);
+        onDone();
+      });
+    });
   }
 
   private applyRootRotation(): void {
@@ -180,7 +199,12 @@ export class GameScene {
   update(dt: number): void {
     if (this.animatingRoll) {
       this.rollT = Math.min(1, this.rollT + dt / this.rollDuration);
-      if (this.rollT >= 1) this.animatingRoll = false;
+      if (this.rollT >= 1) {
+        this.animatingRoll = false;
+        const done = this.rollOnDone;
+        this.rollOnDone = null;
+        done?.();
+      }
     } else {
       this.orbitQuat.slerp(this.targetOrbit, Math.min(1, dt * 14));
     }

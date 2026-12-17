@@ -152,7 +152,10 @@ export class TileRenderer {
     }
   }
 
-  /** Animate slides then call onDone. Positions interpolate in local cube space. */
+  /**
+   * Animate every tile from its pre-move cell to its post-merge cell while the cube is still.
+   * Merge partners both travel to the shared destination so the player can track the motion.
+   */
   animateSlides(
     fromBoard: Board,
     slides: Array<{ from: number; to: number; value: number; mergedValue?: number }>,
@@ -161,12 +164,13 @@ export class TileRenderer {
     durationMs: number,
     onDone: () => void,
   ): void {
-    // Build temporary meshes at `from` positions
     this.clearAll();
     const animating: Array<{
       mesh: THREE.Mesh;
       from: THREE.Vector3;
       to: THREE.Vector3;
+      moving: boolean;
+      mergePulse: boolean;
     }> = [];
 
     const used = new Set<number>();
@@ -176,31 +180,51 @@ export class TileRenderer {
       const mesh = this.makeMesh(s.value);
       const from = this.cellWorldPos(s.from);
       const to = this.cellWorldPos(s.to);
+      const moving = s.from !== s.to;
       mesh.position.copy(from);
+      if (moving) mesh.scale.setScalar(1.06);
       this.group.add(mesh);
-      animating.push({ mesh, from, to });
+      animating.push({
+        mesh,
+        from,
+        to,
+        moving,
+        mergePulse: s.mergedValue !== undefined,
+      });
     }
 
-    // Also show tiles that didn't move (not in slides as from)
     for (let i = 0; i < fromBoard.length; i++) {
       if (fromBoard[i] === 0) continue;
       if (used.has(i)) continue;
       const mesh = this.makeMesh(fromBoard[i]!);
-      mesh.position.copy(this.cellWorldPos(i));
+      const pos = this.cellWorldPos(i);
+      mesh.position.copy(pos);
       this.group.add(mesh);
       animating.push({
         mesh,
-        from: mesh.position.clone(),
-        to: this.cellWorldPos(i),
+        from: pos.clone(),
+        to: pos.clone(),
+        moving: false,
+        mergePulse: false,
       });
     }
 
     const start = performance.now();
     const step = (now: number) => {
       const t = Math.min(1, (now - start) / durationMs);
-      const e = easeOutCubic(t);
+      // Ease-in-out so travel is readable for most of the duration
+      const e = easeInOutCubic(t);
       for (const a of animating) {
         a.mesh.position.lerpVectors(a.from, a.to, e);
+        if (a.moving) {
+          // Slight lift during travel, settle at end
+          const lift = 1.06 + 0.08 * Math.sin(Math.PI * e);
+          a.mesh.scale.setScalar(lift);
+        }
+        if (a.mergePulse && t > 0.72) {
+          const p = (t - 0.72) / 0.28;
+          a.mesh.scale.setScalar(1 + 0.18 * Math.sin(Math.PI * p));
+        }
       }
       if (t < 1) {
         requestAnimationFrame(step);
@@ -244,8 +268,8 @@ function disposeMesh(mesh: THREE.Mesh): void {
   }
 }
 
-function easeOutCubic(t: number): number {
-  return 1 - Math.pow(1 - t, 3);
+function easeInOutCubic(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
 
 function easeOutBack(t: number): number {

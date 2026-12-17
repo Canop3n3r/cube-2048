@@ -40,9 +40,8 @@ describe('rotation group', () => {
     expect(orientationsEqual(o, IDENTITY)).toBe(true);
   });
 
-  it('after tumble right, screen right maps to former −Z (depth)', () => {
-    // After right tumble (−90° Y): former −Z local becomes +X world... 
-    // local axis for screen-right should be a Z axis (depth becomes horizontal)
+  it('after tumble right, screen right maps to a depth (Z) axis', () => {
+    // After right tumble (+90° Y), depth becomes reachable via left/right swipes.
     const o = tumbleOrientation(IDENTITY, 'right');
     const local = screenToLocalAxis(o, 'right');
     expect(local.axis).toBe(2);

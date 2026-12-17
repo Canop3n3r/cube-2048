@@ -36,16 +36,16 @@ Orientation is a proper rotation matrix with entries in `{-1,0,1}` (cube symmetr
 - Camera: look from `+Z` toward origin, `+Y` up.
 - Screen swipe → world vector: Right `+X`, Left `−X`, Up `+Y`, Down `−Y`.
 - Local slide axis = `Rᵀ · worldSwipe` (nearest signed local axis).
-- After a successful move, **tumble** 90° in the swipe direction:
-  - Right/Left → ±90° about world `Y`
-  - Up/Down → ±90° about world `X`
+- After a successful move, **tumble** 90° so the near face follows the swipe:
+  - Right → +90° about world `Y`; Left → −90° about `Y`
+  - Up → −90° about world `X`; Down → +90° about `X`
 - Hold-drag: free orbit (quaternion); on release, snap to nearest of the 24 discrete orientations (no move, no spawn).
 
 ## Gestures
 
 | Gesture | Detection | Effect |
 |--------|-----------|--------|
-| Quick swipe | Short duration / high velocity | Slide + merge + 90° roll + spawn |
+| Quick swipe | Short duration / high velocity | **Slide tiles first** (cube still), then 90° roll, then spawn pop |
 | Hold-drag | Longer press then move | Free orbit; snap on release |
 | Blocked swipe | No tiles moved | Subtle shake; no rotate / spawn |
 
