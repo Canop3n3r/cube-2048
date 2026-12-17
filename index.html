@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#0b0d12" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Cube 2048" />
+    <meta name="description" content="Clean, minimal, mobile-first 4×4×4 3D Cube 2048" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+    <link rel="apple-touch-icon" href="./icons/icon-180.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=Space+Grotesk:wght@500;700&display=swap"
+      rel="stylesheet"
+    />
+    <title>Cube 2048</title>
+  </head>
+  <body>
+    <div id="app">
+      <div id="canvas-root" aria-hidden="true"></div>
+
+      <header class="hud">
+        <div class="hud-brand">CUBE <span>2048</span></div>
+        <div class="hud-scores">
+          <div class="stat">
+            <span class="label">Score</span>
+            <span class="value" id="score">0</span>
+          </div>
+          <div class="stat">
+            <span class="label">Best</span>
+            <span class="value" id="best">0</span>
+          </div>
+        </div>
+      </header>
+
+      <p class="hint">Swipe to move · Hold &amp; drag to peek</p>
+
+      <div class="hud-actions">
+        <button type="button" class="btn" id="btn-undo" disabled>Undo</button>
+        <button type="button" class="btn" id="btn-new">New Game</button>
+      </div>
+
+      <div class="overlay" id="overlay-win" role="dialog" aria-modal="true" aria-labelledby="win-title">
+        <div class="overlay-card">
+          <h2 id="win-title">You win!</h2>
+          <p>You reached 2048. Keep going or start fresh.</p>
+          <div class="actions">
+            <button type="button" class="btn primary" id="btn-keep">Keep Playing</button>
+            <button type="button" class="btn" id="btn-win-new">New Game</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="overlay" id="overlay-lose" role="dialog" aria-modal="true" aria-labelledby="lose-title">
+        <div class="overlay-card">
+          <h2 id="lose-title">Game over</h2>
+          <p>No moves left on any axis.</p>
+          <div class="actions">
+            <button type="button" class="btn primary" id="btn-lose-new">New Game</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

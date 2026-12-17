@@ -1,0 +1,250 @@
+:root {
+  --bg0: #0b0d12;
+  --bg1: #12161f;
+  --text: #f2f4f8;
+  --muted: #8b93a7;
+  --accent: #5eead4;
+  --danger: #fb7185;
+  --panel: rgba(18, 22, 31, 0.72);
+  --btn: rgba(255, 255, 255, 0.08);
+  --btn-hover: rgba(255, 255, 255, 0.14);
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --font-display: "Space Grotesk", "Avenir Next", "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", "SF Mono", ui-monospace, monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  background: radial-gradient(120% 80% at 50% 0%, #1a2233 0%, var(--bg0) 55%, #07080c 100%);
+  color: var(--text);
+  font-family: var(--font-display);
+}
+
+#app {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  padding-top: var(--safe-top);
+  padding-bottom: var(--safe-bottom);
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
+}
+
+#canvas-root {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+#canvas-root canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  outline: none;
+}
+
+.hud {
+  position: absolute;
+  top: calc(12px + var(--safe-top));
+  left: calc(12px + var(--safe-left));
+  right: calc(12px + var(--safe-right));
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.hud-brand {
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text);
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.45);
+}
+
+.hud-brand span {
+  color: var(--accent);
+}
+
+.hud-scores {
+  display: flex;
+  gap: 8px;
+}
+
+.stat {
+  min-width: 64px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--panel);
+  backdrop-filter: blur(10px);
+  text-align: center;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.stat .label {
+  display: block;
+  font-size: 0.65rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-family: var(--font-mono);
+}
+
+.stat .value {
+  display: block;
+  font-size: 1.05rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-actions {
+  position: absolute;
+  bottom: calc(16px + var(--safe-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  display: flex;
+  gap: 10px;
+  pointer-events: auto;
+}
+
+button.btn {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: var(--btn);
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 0.9rem;
+  font-weight: 600;
+  padding: 10px 16px;
+  border-radius: 12px;
+  backdrop-filter: blur(10px);
+  cursor: pointer;
+  pointer-events: auto;
+  transition: background 0.15s ease, opacity 0.15s ease;
+}
+
+button.btn:hover {
+  background: var(--btn-hover);
+}
+
+button.btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+button.btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.hint {
+  position: absolute;
+  bottom: calc(72px + var(--safe-bottom));
+  left: 0;
+  right: 0;
+  text-align: center;
+  z-index: 2;
+  color: var(--muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+  opacity: 0.85;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(6, 8, 12, 0.62);
+  backdrop-filter: blur(6px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+
+.overlay.visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.overlay-card {
+  text-align: center;
+  padding: 28px 24px;
+  max-width: 300px;
+}
+
+.overlay-card h2 {
+  font-size: 1.75rem;
+  margin-bottom: 8px;
+}
+
+.overlay-card p {
+  color: var(--muted);
+  margin-bottom: 20px;
+  line-height: 1.4;
+}
+
+.overlay-card .actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.overlay-card .btn.primary {
+  background: rgba(94, 234, 212, 0.18);
+  border-color: rgba(94, 234, 212, 0.35);
+  color: var(--accent);
+}
+
+.shake #canvas-root {
+  animation: bump 0.28s ease;
+}
+
+@keyframes bump {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-5px);
+  }
+  75% {
+    transform: translateX(5px);
+  }
+}
+
+@media (min-width: 720px) {
+  .hud-brand {
+    font-size: 1.25rem;
+  }
+  .stat {
+    min-width: 80px;
+  }
+}

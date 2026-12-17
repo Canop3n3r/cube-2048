@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="96" fill="#0b0d12"/>
+  <g stroke="#5eead4" stroke-width="10" opacity="0.9">
+    <path d="M156 180 L256 120 L356 180 L356 300 L256 360 L156 300 Z"/>
+    <path d="M256 120 L256 240"/>
+    <path d="M156 180 L256 240 L356 180"/>
+    <path d="M256 240 L256 360"/>
+  </g>
+  <text x="256" y="268" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="72" fill="#f2f4f8">2048</text>
+</svg>

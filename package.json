@@ -1,0 +1,24 @@
+{
+  "name": "cube-2048",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Clean, mobile-first 4×4×4 3D Cube 2048",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "three": "^0.172.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.172.0",
+    "jsdom": "^26.0.0",
+    "typescript": "^5.7.3",
+    "vite": "^6.0.7",
+    "vitest": "^3.0.2"
+  }
+}
