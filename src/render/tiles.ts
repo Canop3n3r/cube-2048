@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { SIZE, coordOf } from '../engine/grid';
 import type { Board } from '../engine/types';
 import { styleForValue, textColorForValue } from './colors';
@@ -6,23 +7,45 @@ import { styleForValue, textColorForValue } from './colors';
 const TILE_SCALE = 0.68; // ~65–70% of cell
 
 function makeNumberTexture(value: number): THREE.CanvasTexture {
-  const size = 128;
+  const size = 256;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
   ctx.clearRect(0, 0, size, size);
+  // Soft face plate so digits stay crisp on translucent tiles
+  ctx.fillStyle = 'rgba(255,255,255,0.12)';
+  const pad = 28;
+  roundRect(ctx, pad, pad, size - pad * 2, size - pad * 2, 36);
+  ctx.fill();
   ctx.fillStyle = textColorForValue(value);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const label = String(value);
-  const fontSize = label.length >= 4 ? 36 : label.length === 3 ? 48 : 58;
+  const fontSize = label.length >= 4 ? 72 : label.length === 3 ? 96 : 118;
   ctx.font = `700 ${fontSize}px "Space Grotesk", "Avenir Next", sans-serif`;
-  ctx.fillText(label, size / 2, size / 2 + 2);
+  ctx.fillText(label, size / 2, size / 2 + 4);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
   return tex;
+}
+
+function roundRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): void {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
 }
 
 interface TileMesh {
@@ -36,13 +59,13 @@ export class TileRenderer {
   readonly group = new THREE.Group();
   private readonly cellSize: number;
   private readonly tiles = new Map<string, TileMesh>();
-  private readonly geo: THREE.BoxGeometry;
+  private readonly geo: THREE.BufferGeometry;
   private readonly textureCache = new Map<number, THREE.CanvasTexture>();
 
   constructor(cellSize: number) {
     this.cellSize = cellSize;
     const s = cellSize * TILE_SCALE;
-    this.geo = new THREE.BoxGeometry(s, s, s, 1, 1, 1);
+    this.geo = new RoundedBoxGeometry(s, s, s, 3, s * 0.14);
   }
 
   private tex(value: number): THREE.CanvasTexture {
@@ -73,14 +96,12 @@ export class TileRenderer {
       emissiveIntensity: style.emissiveIntensity,
       transparent: style.opacity < 1,
       opacity: style.opacity,
-      roughness: 0.35,
-      metalness: 0.15,
+      roughness: 0.42,
+      metalness: 0.08,
       map: this.tex(value),
+      depthWrite: style.opacity >= 0.95,
     });
-    // Apply number map to all faces via array of materials
-    const mats = Array.from({ length: 6 }, () => mat.clone());
-    for (const m of mats) m.map = this.tex(value);
-    const mesh = new THREE.Mesh(this.geo, mats);
+    const mesh = new THREE.Mesh(this.geo, mat);
     mesh.castShadow = false;
     mesh.receiveShadow = false;
     return mesh;

@@ -6,7 +6,7 @@ export function createWireframe(cellSize: number): THREE.Group {
   const group = new THREE.Group();
   const extent = SIZE * cellSize;
   const half = extent / 2;
-  const color = 0x3a4558;
+  const color = 0x6a7a94;
 
   const edges = new THREE.EdgesGeometry(new THREE.BoxGeometry(extent, extent, extent));
   const line = new THREE.LineSegments(
@@ -14,7 +14,7 @@ export function createWireframe(cellSize: number): THREE.Group {
     new THREE.LineBasicMaterial({
       color,
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.7,
     }),
   );
   group.add(line);

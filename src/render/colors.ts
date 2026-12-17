@@ -6,17 +6,18 @@ export interface TileStyle {
 }
 
 const STYLES: Record<number, TileStyle> = {
-  2: { color: 0xb8c0cc, emissive: 0x1a1e28, opacity: 0.55, emissiveIntensity: 0.05 },
-  4: { color: 0x9aa8bc, emissive: 0x1a2230, opacity: 0.6, emissiveIntensity: 0.06 },
-  8: { color: 0x7dd3c0, emissive: 0x0d3d36, opacity: 0.72, emissiveIntensity: 0.12 },
-  16: { color: 0x5eead4, emissive: 0x0f4f46, opacity: 0.88, emissiveIntensity: 0.2 },
-  32: { color: 0x38bdf8, emissive: 0x0c3a5c, opacity: 0.92, emissiveIntensity: 0.28 },
-  64: { color: 0x818cf8, emissive: 0x2a2f6e, opacity: 0.95, emissiveIntensity: 0.32 },
-  128: { color: 0xc084fc, emissive: 0x4a1d6e, opacity: 0.97, emissiveIntensity: 0.4 },
-  256: { color: 0xf472b6, emissive: 0x6b1d4a, opacity: 0.98, emissiveIntensity: 0.45 },
-  512: { color: 0xfb7185, emissive: 0x7a1f2e, opacity: 1, emissiveIntensity: 0.5 },
-  1024: { color: 0xfbbf24, emissive: 0x7a4e08, opacity: 1, emissiveIntensity: 0.55 },
-  2048: { color: 0xf59e0b, emissive: 0x9a5b00, opacity: 1, emissiveIntensity: 0.7 },
+  // Low values: softer / slightly translucent, but still readable on phone screens
+  2: { color: 0xd5dbe6, emissive: 0x3a4254, opacity: 0.78, emissiveIntensity: 0.18 },
+  4: { color: 0xc5d0e0, emissive: 0x3a4860, opacity: 0.82, emissiveIntensity: 0.22 },
+  8: { color: 0x7dd3c0, emissive: 0x1a5c52, opacity: 0.88, emissiveIntensity: 0.28 },
+  16: { color: 0x5eead4, emissive: 0x0f6f62, opacity: 0.95, emissiveIntensity: 0.38 },
+  32: { color: 0x38bdf8, emissive: 0x0c4a6e, opacity: 0.97, emissiveIntensity: 0.42 },
+  64: { color: 0x818cf8, emissive: 0x343a8a, opacity: 0.98, emissiveIntensity: 0.48 },
+  128: { color: 0xc084fc, emissive: 0x5a2a8a, opacity: 1, emissiveIntensity: 0.55 },
+  256: { color: 0xf472b6, emissive: 0x7a2a58, opacity: 1, emissiveIntensity: 0.6 },
+  512: { color: 0xfb7185, emissive: 0x8a2840, opacity: 1, emissiveIntensity: 0.65 },
+  1024: { color: 0xfbbf24, emissive: 0x8a5a10, opacity: 1, emissiveIntensity: 0.72 },
+  2048: { color: 0xf59e0b, emissive: 0xaa6800, opacity: 1, emissiveIntensity: 0.85 },
 };
 
 export function styleForValue(value: number): TileStyle {

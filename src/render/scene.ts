@@ -26,8 +26,8 @@ export class GameScene {
   constructor(container: HTMLElement) {
     this.scene = new THREE.Scene();
 
-    this.camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
-    this.camera.position.set(0, 0, 11.5);
+    this.camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
+    this.camera.position.set(0, 0.35, 9.6);
     this.camera.lookAt(0, 0, 0);
 
     this.renderer = new THREE.WebGLRenderer({
@@ -37,16 +37,21 @@ export class GameScene {
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.15;
     container.appendChild(this.renderer.domElement);
 
-    const ambient = new THREE.AmbientLight(0xb0c4de, 0.85);
+    const ambient = new THREE.AmbientLight(0xd0dae8, 1.05);
     this.scene.add(ambient);
-    const key = new THREE.DirectionalLight(0xffffff, 1.1);
-    key.position.set(4, 6, 8);
+    const key = new THREE.DirectionalLight(0xffffff, 1.35);
+    key.position.set(4, 7, 9);
     this.scene.add(key);
-    const fill = new THREE.DirectionalLight(0x88aaff, 0.35);
-    fill.position.set(-5, -2, 4);
+    const fill = new THREE.DirectionalLight(0x9eb6ff, 0.55);
+    fill.position.set(-5, -1, 5);
     this.scene.add(fill);
+    const rim = new THREE.DirectionalLight(0x5eead4, 0.35);
+    rim.position.set(0, -4, -6);
+    this.scene.add(rim);
 
     this.cubeRoot = new THREE.Group();
     this.scene.add(this.cubeRoot);
