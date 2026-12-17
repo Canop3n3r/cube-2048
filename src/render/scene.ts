@@ -55,6 +55,8 @@ export class GameScene {
     this.scene.add(rim);
 
     this.cubeRoot = new THREE.Group();
+    // Slight uniform scale so near-face tiles stay inside phone portrait framing
+    this.cubeRoot.scale.setScalar(0.92);
     this.scene.add(this.cubeRoot);
 
     this.cubeRoot.add(createWireframe(CELL));
