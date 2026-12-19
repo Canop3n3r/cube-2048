@@ -1,13 +1,30 @@
 import type { Orientation, ScreenDir, SignedAxis } from './types';
+import {
+  IDENTITY_QUAT,
+  type Mat3,
+  matTranspose,
+  matVec,
+  quatFromMatrix,
+  quatToMatrix,
+} from './quat';
 
-/** Identity orientation: local axes aligned with world. */
-export const IDENTITY: Orientation = [
+/** Identity orientation (no rotation). */
+export const IDENTITY: Orientation = IDENTITY_QUAT;
+
+/** Discrete cube-group matrices (still used by unit tests / diagnostics). */
+export type DiscreteOrientation = readonly [
+  number, number, number,
+  number, number, number,
+  number, number, number,
+];
+
+const IDENTITY_MAT: DiscreteOrientation = [
   1, 0, 0,
   0, 1, 0,
   0, 0, 1,
 ];
 
-function matMul(a: Orientation, b: Orientation): Orientation {
+function matMul(a: DiscreteOrientation, b: DiscreteOrientation): DiscreteOrientation {
   const out = new Array(9).fill(0);
   for (let r = 0; r < 3; r++) {
     for (let c = 0; c < 3; c++) {
@@ -17,26 +34,10 @@ function matMul(a: Orientation, b: Orientation): Orientation {
         a[r * 3 + 2]! * b[2 * 3 + c]!;
     }
   }
-  return out as unknown as Orientation;
+  return out as unknown as DiscreteOrientation;
 }
 
-function matVec(m: Orientation, v: readonly [number, number, number]): [number, number, number] {
-  return [
-    m[0]! * v[0] + m[1]! * v[1] + m[2]! * v[2],
-    m[3]! * v[0] + m[4]! * v[1] + m[5]! * v[2],
-    m[6]! * v[0] + m[7]! * v[1] + m[8]! * v[2],
-  ];
-}
-
-function matTranspose(m: Orientation): Orientation {
-  return [
-    m[0]!, m[3]!, m[6]!,
-    m[1]!, m[4]!, m[7]!,
-    m[2]!, m[5]!, m[8]!,
-  ];
-}
-
-function det3(m: Orientation): number {
+function det3(m: DiscreteOrientation): number {
   return (
     m[0]! * (m[4]! * m[8]! - m[5]! * m[7]!) -
     m[1]! * (m[3]! * m[8]! - m[5]! * m[6]!) +
@@ -44,66 +45,30 @@ function det3(m: Orientation): number {
   );
 }
 
-/** 90° rotation about world +X (right-hand). */
-const ROT_X_POS: Orientation = [
-  1, 0, 0,
-  0, 0, -1,
-  0, 1, 0,
-];
-
-/** 90° rotation about world −X. */
-const ROT_X_NEG: Orientation = [
-  1, 0, 0,
-  0, 0, 1,
-  0, -1, 0,
-];
-
-/** 90° rotation about world +Y. */
-const ROT_Y_POS: Orientation = [
-  0, 0, 1,
-  0, 1, 0,
-  -1, 0, 0,
-];
-
-/** 90° rotation about world −Y. */
-const ROT_Y_NEG: Orientation = [
-  0, 0, -1,
-  0, 1, 0,
-  1, 0, 0,
-];
-
-/** 90° rotation about world +Z. */
-const ROT_Z_POS: Orientation = [
-  0, -1, 0,
-  1, 0, 0,
-  0, 0, 1,
-];
-
-/** 90° rotation about world −Z. */
-const ROT_Z_NEG: Orientation = [
-  0, 1, 0,
-  -1, 0, 0,
-  0, 0, 1,
-];
+const ROT_X_POS: DiscreteOrientation = [1, 0, 0, 0, 0, -1, 0, 1, 0];
+const ROT_X_NEG: DiscreteOrientation = [1, 0, 0, 0, 0, 1, 0, -1, 0];
+const ROT_Y_POS: DiscreteOrientation = [0, 0, 1, 0, 1, 0, -1, 0, 0];
+const ROT_Y_NEG: DiscreteOrientation = [0, 0, -1, 0, 1, 0, 1, 0, 0];
+const ROT_Z_POS: DiscreteOrientation = [0, -1, 0, 1, 0, 0, 0, 0, 1];
+const ROT_Z_NEG: DiscreteOrientation = [0, 1, 0, -1, 0, 0, 0, 0, 1];
 
 const GENERATORS = [ROT_X_POS, ROT_X_NEG, ROT_Y_POS, ROT_Y_NEG, ROT_Z_POS, ROT_Z_NEG];
 
-function matKey(m: Orientation): string {
+function matKey(m: DiscreteOrientation): string {
   return m.map((x) => (Object.is(x, -0) ? 0 : x)).join(',');
 }
 
-/** All 24 orientations of the cube rotation group. */
-export function allOrientations(): Orientation[] {
-  const seen = new Map<string, Orientation>();
-  const queue: Orientation[] = [IDENTITY];
-  seen.set(matKey(IDENTITY), IDENTITY);
+/** All 24 orientations of the cube rotation group (discrete). */
+export function allOrientations(): DiscreteOrientation[] {
+  const seen = new Map<string, DiscreteOrientation>();
+  const queue: DiscreteOrientation[] = [IDENTITY_MAT];
+  seen.set(matKey(IDENTITY_MAT), IDENTITY_MAT);
 
   while (queue.length > 0) {
     const cur = queue.pop()!;
     for (const g of GENERATORS) {
       const next = matMul(g, cur);
-      // Snap tiny float noise (shouldn't happen with ±1,0)
-      const snapped = next.map((x) => Math.round(x)) as unknown as Orientation;
+      const snapped = next.map((x) => Math.round(x)) as unknown as DiscreteOrientation;
       if (Math.abs(det3(snapped) - 1) > 0.5) continue;
       const key = matKey(snapped);
       if (!seen.has(key)) {
@@ -121,11 +86,11 @@ export function allOrientations(): Orientation[] {
 
 const CACHED_ORIENTATIONS = allOrientations();
 
-export function getAllOrientations(): readonly Orientation[] {
+export function getAllOrientations(): readonly DiscreteOrientation[] {
   return CACHED_ORIENTATIONS;
 }
 
-/** World-space unit vector for a screen swipe. */
+/** World-space unit vector for a cardinal screen direction. */
 export function screenDirToWorld(dir: ScreenDir): [number, number, number] {
   switch (dir) {
     case 'right':
@@ -140,60 +105,67 @@ export function screenDirToWorld(dir: ScreenDir): [number, number, number] {
 }
 
 /**
- * Map a screen swipe through the current orientation to a local signed axis.
- * local = Rᵀ · worldSwipe
+ * Project an arbitrary screen-space vector through the inverse of the free
+ * orientation to the closest of the 6 local cube axes (±X, ±Y, ±Z).
+ *
+ * `orientation` is a unit quaternion (local → world).
+ * `screen` is typically (dx, -dy, 0) in pixels (Y flipped to world-up).
  */
-export function screenToLocalAxis(
+export function screenVectorToLocalAxis(
   orientation: Orientation,
-  dir: ScreenDir,
+  screen: readonly [number, number, number],
 ): SignedAxis {
-  const world = screenDirToWorld(dir);
-  const local = matVec(matTranspose(orientation), world);
-  const abs = local.map(Math.abs);
-  let axis = 0 as 0 | 1 | 2;
+  const R = quatToMatrix(orientation);
+  const len = Math.hypot(screen[0], screen[1], screen[2]) || 1;
+  const world: [number, number, number] = [
+    screen[0] / len,
+    screen[1] / len,
+    screen[2] / len,
+  ];
+  const local = matVec(matTranspose(R), world);
+  const abs = [Math.abs(local[0]), Math.abs(local[1]), Math.abs(local[2])];
+  let axis: 0 | 1 | 2 = 0;
   if (abs[1]! >= abs[0]! && abs[1]! >= abs[2]!) axis = 1;
   else if (abs[2]! >= abs[0]! && abs[2]! >= abs[1]!) axis = 2;
-  else axis = 0;
   const sign = (local[axis]! >= 0 ? 1 : -1) as 1 | -1;
   return { axis, sign };
 }
 
-/**
- * Apply a 90° tumble matching the swipe (near face follows the finger).
- * Swipe right → +90° about Y (front moves right with the swipe)
- * Swipe left  → −90° about Y
- * Swipe up    → −90° about X
- * Swipe down  → +90° about X
- */
-export function tumbleOrientation(
+/** Cardinal screen direction → local axis via free quaternion. */
+export function screenToLocalAxis(
   orientation: Orientation,
   dir: ScreenDir,
-): Orientation {
-  let rot: Orientation;
-  switch (dir) {
-    case 'right':
-      rot = ROT_Y_POS;
-      break;
-    case 'left':
-      rot = ROT_Y_NEG;
-      break;
-    case 'up':
-      rot = ROT_X_NEG;
-      break;
-    case 'down':
-      rot = ROT_X_POS;
-      break;
-  }
-  const next = matMul(rot, orientation).map((x) => Math.round(x)) as unknown as Orientation;
-  return next;
+): SignedAxis {
+  return screenVectorToLocalAxis(orientation, screenDirToWorld(dir));
 }
 
-/** Convert a free 3×3 matrix (from quaternion) to nearest cube orientation. */
-export function snapToNearestOrientation(m: Orientation | number[]): Orientation {
+/**
+ * World-space angular impulse axis for a screen flick (camera looks down −Z).
+ * Flick right → tumble around +Y, etc. Returns a unit axis (or null if tiny).
+ */
+export function flickImpulseAxis(
+  screenDx: number,
+  screenDy: number,
+): [number, number, number] | null {
+  // Angular velocity ω ≈ view × flick so the near face follows the finger.
+  // view ≈ (0,0,-1); flick ≈ (dx, -dy, 0) → ω ≈ (-dy_screen? wait)
+  // view × flick = |i j k; 0 0 -1; fx fy 0| = (fy, -fx, 0)
+  // with fy = -screenDy (world up): view × (fx, -screenDy, 0) = (-screenDy, -fx, 0)
+  // Simpler UX mapping matching joysticks: right→yaw Y, up→pitch X
+  const fx = screenDx;
+  const fy = -screenDy;
+  const wx = -fy; // pitch
+  const wy = fx; // yaw follows swipe
+  const len = Math.hypot(wx, wy);
+  if (len < 1e-6) return null;
+  return [wx / len, wy / len, 0];
+}
+
+/** Discrete snap helper retained for tests — game play no longer snaps. */
+export function snapToNearestOrientation(m: Mat3 | number[]): DiscreteOrientation {
   let best = CACHED_ORIENTATIONS[0]!;
   let bestDot = -Infinity;
   for (const cand of CACHED_ORIENTATIONS) {
-    // Frobenius inner product
     let dot = 0;
     for (let i = 0; i < 9; i++) dot += m[i]! * cand[i]!;
     if (dot > bestDot) {
@@ -204,35 +176,40 @@ export function snapToNearestOrientation(m: Orientation | number[]): Orientation
   return best;
 }
 
-/** Build orientation matrix from Three.js-style basis (columns = images of local axes). */
 export function orientationFromBasis(
   x: readonly [number, number, number],
   y: readonly [number, number, number],
   z: readonly [number, number, number],
 ): Orientation {
-  return [
+  return quatFromMatrix([
     x[0], y[0], z[0],
     x[1], y[1], z[1],
     x[2], y[2], z[2],
-  ];
+  ]);
 }
 
-/** Extract column vectors (local axes in world space). */
 export function basisFromOrientation(o: Orientation): {
   x: [number, number, number];
   y: [number, number, number];
   z: [number, number, number];
 } {
+  const m = quatToMatrix(o);
   return {
-    x: [o[0]!, o[3]!, o[6]!],
-    y: [o[1]!, o[4]!, o[7]!],
-    z: [o[2]!, o[5]!, o[8]!],
+    x: [m[0], m[3], m[6]],
+    y: [m[1], m[4], m[7]],
+    z: [m[2], m[5], m[8]],
   };
 }
 
-export function orientationsEqual(a: Orientation, b: Orientation): boolean {
-  for (let i = 0; i < 9; i++) if (a[i] !== b[i]) return false;
-  return true;
+export function orientationsEqual(a: Orientation, b: Orientation, eps = 1e-5): boolean {
+  const d1 = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2], a[3] - b[3]);
+  const d2 = Math.hypot(a[0] + b[0], a[1] + b[1], a[2] + b[2], a[3] + b[3]);
+  return Math.min(d1, d2) < eps;
 }
 
-export { matMul, matVec, matTranspose };
+/** Convert legacy discrete matrix to free quaternion. */
+export function quatFromDiscreteMatrix(m: readonly number[]): Orientation {
+  return quatFromMatrix(m as Mat3);
+}
+
+export { quatToMatrix, matMul, matVec, matTranspose };

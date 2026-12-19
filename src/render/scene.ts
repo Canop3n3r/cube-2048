@@ -1,10 +1,18 @@
 import * as THREE from 'three';
 import type { Board, Orientation, TileSlide } from '../engine/types';
-import { basisFromOrientation } from '../engine/rotation';
+import {
+  IDENTITY_QUAT,
+  integrateQuat,
+  quatClone,
+  quatNormalize,
+  type Quat,
+} from '../engine/quat';
 import { createWireframe } from './wireframe';
 import { TileRenderer } from './tiles';
 
 const CELL = 1;
+const DAMPING = 3.8; // 1/s — silky inertia when sticks release
+const IMPULSE_GAIN = 2.6;
 
 export class GameScene {
   readonly renderer: THREE.WebGLRenderer;
@@ -13,22 +21,20 @@ export class GameScene {
   readonly cubeRoot: THREE.Group;
   readonly tiles: TileRenderer;
 
-  /** Free-orbit offset on top of discrete orientation (radians euler-ish via quaternion). */
-  private orbitQuat = new THREE.Quaternion();
-  private targetOrbit = new THREE.Quaternion();
-  private discreteQuat = new THREE.Quaternion();
-  private animatingRoll = false;
-  private rollFrom = new THREE.Quaternion();
-  private rollTo = new THREE.Quaternion();
-  private rollT = 1;
-  private rollDuration = 0.28;
+  /** Free continuous orientation — never snapped. */
+  private quat: Quat = quatClone(IDENTITY_QUAT);
+  /** World-space angular velocity (rad/s). */
+  private omega: [number, number, number] = [0, 0, 0];
+  /** External stick rates applied each frame. */
+  private stickRates: [number, number, number] = [0, 0, 0];
+
+  private animToken = 0;
 
   constructor(container: HTMLElement) {
     this.scene = new THREE.Scene();
 
-    this.camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
-    // Keep full 4×4×4 wireframe in frame on tall phone viewports
-    this.camera.position.set(0, 0.2, 11.2);
+    this.camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
+    this.camera.position.set(0, 0.15, 10.4);
     this.camera.lookAt(0, 0, 0);
 
     this.renderer = new THREE.WebGLRenderer({
@@ -55,22 +61,14 @@ export class GameScene {
     this.scene.add(rim);
 
     this.cubeRoot = new THREE.Group();
-    // Slight uniform scale so near-face tiles stay inside phone portrait framing
-    this.cubeRoot.scale.setScalar(0.92);
+    this.cubeRoot.scale.setScalar(0.88);
     this.scene.add(this.cubeRoot);
 
     this.cubeRoot.add(createWireframe(CELL));
     this.tiles = new TileRenderer(CELL);
     this.cubeRoot.add(this.tiles.group);
 
-    this.setOrientationImmediate(
-      [
-        1, 0, 0,
-        0, 1, 0,
-        0, 0, 1,
-      ],
-    );
-
+    this.setOrientation(IDENTITY_QUAT);
     this.resize();
   }
 
@@ -84,75 +82,30 @@ export class GameScene {
     this.renderer.setSize(w, h, false);
   }
 
-  private orientationToQuat(o: Orientation): THREE.Quaternion {
-    const { x, y, z } = basisFromOrientation(o);
-    const m = new THREE.Matrix4().makeBasis(
-      new THREE.Vector3(...x),
-      new THREE.Vector3(...y),
-      new THREE.Vector3(...z),
-    );
-    return new THREE.Quaternion().setFromRotationMatrix(m);
-  }
-
-  setOrientationImmediate(o: Orientation): void {
-    this.discreteQuat = this.orientationToQuat(o);
-    this.orbitQuat.identity();
-    this.targetOrbit.identity();
-    this.animatingRoll = false;
-    this.rollT = 1;
+  setOrientation(o: Orientation): void {
+    this.quat = quatNormalize(quatClone(o));
+    this.omega = [0, 0, 0];
     this.applyRootRotation();
   }
 
-  private rollOnDone: (() => void) | null = null;
-
-  /** Animate 90° tumble from previous discrete orientation to next. */
-  animateRoll(
-    from: Orientation,
-    to: Orientation,
-    duration = 0.32,
-    onDone?: () => void,
-  ): void {
-    this.rollFrom = this.orientationToQuat(from);
-    this.rollTo = this.orientationToQuat(to);
-    this.discreteQuat.copy(this.rollTo);
-    this.orbitQuat.identity();
-    this.targetOrbit.identity();
-    this.animatingRoll = true;
-    this.rollT = 0;
-    this.rollDuration = duration;
-    this.rollOnDone = onDone ?? null;
+  getOrientation(): Orientation {
+    return quatClone(this.quat);
   }
 
-  /** Apply free-orbit delta (radians) during hold-drag. */
-  orbitDrag(dx: number, dy: number): void {
-    if (this.animatingRoll) return;
-    // Drag right → rotate content with the finger (natural grab).
-    const qx = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -dx);
-    const qy = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -dy);
-    this.targetOrbit.premultiply(qx).premultiply(qy);
-    this.targetOrbit.normalize();
+  /** Joystick angular rates (rad/s) in world space. */
+  setStickRates(wx: number, wy: number, wz: number): void {
+    this.stickRates = [wx, wy, wz];
   }
 
-  /** Snap orbit away; caller provides snapped discrete orientation. */
-  snapOrbit(o: Orientation): void {
-    this.discreteQuat = this.orientationToQuat(o);
-    this.orbitQuat.identity();
-    this.targetOrbit.identity();
-    this.applyRootRotation();
-  }
-
-  /** Current visual rotation matrix (column-major three.js) as row-major orientation numbers. */
-  getVisualOrientationMatrix(): number[] {
-    const m = new THREE.Matrix4().makeRotationFromQuaternion(
-      this.cubeRoot.quaternion.clone(),
-    );
-    const e = m.elements;
-    // three.js is column-major; convert to row-major 3×3
-    return [
-      e[0]!, e[4]!, e[8]!,
-      e[1]!, e[5]!, e[9]!,
-      e[2]!, e[6]!, e[10]!,
-    ];
+  /**
+   * Add a fluid rotational impulse from a screen flick (no 90° snap).
+   * axis should be a unit world axis; strength scales with flick speed.
+   */
+  addFlickImpulse(axis: readonly [number, number, number], strength: number): void {
+    const s = Math.min(strength, 3.5) * IMPULSE_GAIN;
+    this.omega[0] += axis[0] * s;
+    this.omega[1] += axis[1] * s;
+    this.omega[2] += axis[2] * s;
   }
 
   syncBoard(board: Board, spawnIndex?: number | null): void {
@@ -160,63 +113,63 @@ export class GameScene {
   }
 
   /**
-   * Play a readable move: slide tiles first (cube held still), then 90° roll, then spawn pop.
-   * Sequencing makes tile travel easy to track before the cube reorients.
+   * Snappy compress animation (~100ms). Interrupts prior tile anim for rapid flicks.
+   * Cube keeps spinning freely the whole time.
    */
-  animateMove(
+  animateCompress(
     fromBoard: Board,
     slides: TileSlide[],
     mergedBoard: Board,
     finalBoard: Board,
     spawnIndex: number | null | undefined,
-    fromOri: Orientation,
-    toOri: Orientation,
     onDone: () => void,
   ): void {
-    this.setOrientationImmediate(fromOri);
-    this.tiles.animateSlides(fromBoard, slides, mergedBoard, null, 420, () => {
-      this.animateRoll(fromOri, toOri, 0.34, () => {
-        this.tiles.sync(finalBoard, spawnIndex);
-        onDone();
-      });
+    const token = ++this.animToken;
+    this.tiles.animateSlides(fromBoard, slides, mergedBoard, null, 100, () => {
+      if (token !== this.animToken) return;
+      this.tiles.sync(finalBoard, spawnIndex);
+      onDone();
     });
   }
 
+  /** Cancel in-flight tile animation (for rapid consecutive flicks). */
+  cancelTileAnim(): void {
+    this.animToken++;
+  }
+
   private applyRootRotation(): void {
-    if (this.animatingRoll) {
-      const q = new THREE.Quaternion().slerpQuaternions(
-        this.rollFrom,
-        this.rollTo,
-        easeOutCubic(this.rollT),
-      );
-      this.cubeRoot.quaternion.copy(q);
-    } else {
-      const q = this.discreteQuat.clone().multiply(this.orbitQuat);
-      this.cubeRoot.quaternion.copy(q);
-    }
+    this.cubeRoot.quaternion.set(this.quat[0], this.quat[1], this.quat[2], this.quat[3]);
   }
 
   update(dt: number): void {
-    if (this.animatingRoll) {
-      this.rollT = Math.min(1, this.rollT + dt / this.rollDuration);
-      if (this.rollT >= 1) {
-        this.animatingRoll = false;
-        const done = this.rollOnDone;
-        this.rollOnDone = null;
-        done?.();
-      }
+    // Blend stick command into omega, then damp when released
+    const [sx, sy, sz] = this.stickRates;
+    const stickMag = Math.hypot(sx, sy, sz);
+    if (stickMag > 1e-4) {
+      // Follow stick quickly for responsive spin
+      const blend = Math.min(1, dt * 18);
+      this.omega[0] += (sx - this.omega[0]) * blend;
+      this.omega[1] += (sy - this.omega[1]) * blend;
+      this.omega[2] += (sz - this.omega[2]) * blend;
     } else {
-      this.orbitQuat.slerp(this.targetOrbit, Math.min(1, dt * 14));
+      const damp = Math.exp(-DAMPING * dt);
+      this.omega[0] *= damp;
+      this.omega[1] *= damp;
+      this.omega[2] *= damp;
+      if (Math.hypot(this.omega[0], this.omega[1], this.omega[2]) < 0.01) {
+        this.omega = [0, 0, 0];
+      }
     }
-    this.applyRootRotation();
+
+    if (Math.hypot(this.omega[0], this.omega[1], this.omega[2]) > 1e-6) {
+      this.quat = integrateQuat(this.quat, this.omega, dt);
+      this.applyRootRotation();
+    }
+
     this.tiles.update(dt);
   }
 
   render(): void {
     this.renderer.render(this.scene, this.camera);
   }
-}
-
-function easeOutCubic(t: number): number {
-  return 1 - Math.pow(1 - t, 3);
 }

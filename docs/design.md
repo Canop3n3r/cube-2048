@@ -2,67 +2,51 @@
 
 ## Goal
 
-A clean, minimal, mobile-first **4×4×4** 3D Cube 2048 playable in the browser (PWA / GitHub Pages). Tiles live in a transparent volumetric cube; swipes both slide/merge tiles and roll the cube 90°, so all three axes stay reachable with only four screen directions.
+A clean, minimal, mobile-first **4×4×4** 3D Cube 2048. Dual virtual joysticks spin the cube freely; flicks on the cube compress/merge along the nearest local axis through the live orientation.
 
 ## Architecture
 
 ```
-┌─────────────┐   ┌──────────────┐   ┌─────────────┐
-│  Input      │ → │  Game Engine │ → │  Renderer   │
-│  (touch /   │   │  (pure TS)   │   │  (Three.js) │
-│   keyboard) │   └──────────────┘   └─────────────┐
-└─────────────┘          │                         │
-                         ▼                         │
-                  localStorage / HUD  ←────────────┘
+┌──────────────┐   ┌──────────────┐   ┌─────────────┐
+│  Joysticks + │ → │  Game Engine │ → │  Renderer   │
+│  Flick / KB  │   │  (pure TS)   │   │  (Three.js) │
+└──────────────┘   └──────────────┘   └─────────────┘
 ```
 
-- **`src/engine/`** — pure logic: grid, slide/merge, 24-state orientation group, screen→local axis map, nearest-90° snap, undo, serialize, 3-axis game-over. No DOM / WebGL.
-- **`src/render/`** — Three.js scene, wireframe, tile meshes, animations.
-- **`src/input/`** — swipe vs hold-orbit gesture classifier; keyboard.
-- **`src/ui/`** — HUD, win/lose overlays, persistence.
+- **`src/engine/`** — pure logic: grid, slide/merge, free quaternion orientation helpers, screen-vector→local-axis projection, compress (no snap), undo, serialize.
+- **`src/render/`** — Three.js scene, continuous quaternion + angular velocity / damping, tile meshes.
+- **`src/input/`** — dual virtual joysticks (per-`pointerId`), multi-touch flick on canvas, keyboard.
+- **`src/ui/`** — HUD, overlays, persistence.
 
 ## Grid & rules
 
 - Cells: `x, y, z ∈ {0,1,2,3}` (64 cells). Value `0` = empty.
-- Slide along one local axis (`±X`, `±Y`, `±Z`) with classic 2048 merge (each tile merges at most once per move). Score += merged value.
-- Spawn: after a successful move, `2` (90%) or `4` (10%) in a random empty cell.
+- Compress along one local axis (`±X`, `±Y`, `±Z`) with classic 2048 merge. Score += merged value.
+- Spawn after a successful compress: `2` (90%) or `4` (10%).
 - **Game over** only when no legal slide exists on any of the six signed axes.
-- **Win** at first reaching `2048`; overlay offers Keep Playing / New Game.
+- **Win** at first reaching `2048`.
 
-## Orientation (24-element cube group)
+## Free orientation (no snapping)
 
-Orientation is a proper rotation matrix with entries in `{-1,0,1}` (cube symmetry group, 24 states).
+Orientation is a **unit quaternion** (continuous). Joysticks drive world-space angular velocity with inertia damping on release. Wherever you stop, it stays — **no** 90° / nearest-face snap.
 
-- Camera: look from `+Z` toward origin, `+Y` up.
-- Screen swipe → world vector: Right `+X`, Left `−X`, Up `+Y`, Down `−Y`.
-- Local slide axis = `Rᵀ · worldSwipe` (nearest signed local axis).
-- After a successful move, **tumble** 90° so the near face follows the swipe:
-  - Right → +90° about world `Y`; Left → −90° about `Y`
-  - Up → −90° about world `X`; Down → +90° about `X`
-- Hold-drag: free orbit (quaternion); on release, snap to nearest of the 24 discrete orientations (no move, no spawn).
+- Left stick: yaw (Y) + pitch (X)
+- Right stick: roll (Z) + pitch (X)
+- Both sticks combine for full 3-axis spin
 
-## Gestures
+## Flick-to-compress
 
-| Gesture | Detection | Effect |
-|--------|-----------|--------|
-| Quick swipe | Short duration / high velocity | **Slide tiles first** (cube still), then 90° roll, then spawn pop |
-| Hold-drag | Longer press then move | Free orbit; snap on release |
-| Blocked swipe | No tiles moved | Subtle shake; no rotate / spawn |
+Screen flick vector `(dx, -dy, 0)` is projected through `Rᵀ` (inverse of the live quaternion) to the closest of 6 local axes, then compress/merge runs. A small rotational impulse nudges the cube in the flick direction (never a discrete tumble). Tile anim ~100ms; consecutive flicks interrupt prior anim.
+
+Keyboard arrows / WASD compress via the same projection using cardinal screen directions.
 
 ## UI / PWA
 
-- Full-viewport portrait (`100dvh`), `touch-action: none`, no overscroll bounce, safe-area insets.
-- HUD: Score, Best, Undo (≥1 step: board + score + orientation), New Game.
-- Persist board, orientation, score, best, won/keep-playing in `localStorage`.
-- `manifest.webmanifest`, theme-color, apple-mobile-web-app meta, icons.
-
-## Visuals
-
-- Dark sleek background; minimal outer wireframe / corner ticks.
-- Tiles: rounded cubes ~65–70% of cell size; numbers on all 6 faces.
-- Low values (2/4/8): softer, translucent; high values: vivid color + subtle glow.
+- Full-viewport portrait (`100dvh`), cube above a bottom control bar with two joysticks + Undo / New Game.
+- `touch-action: none`, no overscroll bounce, safe-area insets.
+- Persist board, free quaternion, score, best in `localStorage` (schema v2).
 
 ## Testing & deploy
 
-- Unit tests (`vitest`) cover engine thoroughly.
-- GitHub Actions → GitHub Pages on every push to `main`.
+- Unit tests (`vitest`) cover engine, quaternion math, flick projection, multi-touch pointer registry.
+- GitHub Actions → GitHub Pages on push to `main`.
