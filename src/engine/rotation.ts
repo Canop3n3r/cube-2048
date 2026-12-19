@@ -161,7 +161,13 @@ export function flickImpulseAxis(
   return [wx / len, wy / len, 0];
 }
 
-/** Discrete snap helper retained for tests — game play no longer snaps. */
+/** Snap a free quaternion to the nearest of the 24 cube-group orientations. */
+export function snapQuatToNearest(q: Orientation): Orientation {
+  const m = quatToMatrix(q);
+  return quatFromDiscreteMatrix(snapToNearestOrientation(m));
+}
+
+/** Discrete snap helper for matrices. */
 export function snapToNearestOrientation(m: Mat3 | number[]): DiscreteOrientation {
   let best = CACHED_ORIENTATIONS[0]!;
   let bestDot = -Infinity;

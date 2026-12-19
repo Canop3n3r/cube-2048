@@ -14,12 +14,13 @@ export type JoystickRates = {
   wz: number;
 };
 
-const DEADZONE = 0.08;
-const MAX_RATE = 4.2; // rad/s at full deflection
+const DEADZONE = 0.12;
+/** Gentler top speed so a full deflection is controllable on a phone. */
+const MAX_RATE = 1.55;
 
 /**
- * Virtual thumb stick with per-pointerId capture.
- * Visual: base ring + movable nub drawn on a canvas.
+ * Virtual thumb stick. Input is driven by MultiTouchRouter (no own listeners),
+ * so a second finger on the cube / other stick still works.
  */
 export class VirtualJoystick {
   readonly id: StickId;
@@ -46,15 +47,6 @@ export class VirtualJoystick {
     const ctx = this.canvas.getContext('2d');
     if (!ctx) throw new Error('2d context required');
     this.ctx = ctx;
-
-    this.onDown = this.onDown.bind(this);
-    this.onMove = this.onMove.bind(this);
-    this.onUp = this.onUp.bind(this);
-    this.canvas.addEventListener('pointerdown', this.onDown);
-    window.addEventListener('pointermove', this.onMove);
-    window.addEventListener('pointerup', this.onUp);
-    window.addEventListener('pointercancel', this.onUp);
-
     this.resize();
   }
 
@@ -62,15 +54,36 @@ export class VirtualJoystick {
     return { x: this._x, y: this._y, active: this._active };
   }
 
-  /** Map stick deflection to world angular rates. */
+  begin(pointerId: number, clientX: number, clientY: number): void {
+    if (this.pointerId != null) return;
+    this.pointerId = pointerId;
+    this._active = true;
+    this.updateFromPoint(clientX, clientY);
+  }
+
+  move(pointerId: number, clientX: number, clientY: number): void {
+    if (pointerId !== this.pointerId) return;
+    this.updateFromPoint(clientX, clientY);
+  }
+
+  end(pointerId: number): void {
+    if (pointerId !== this.pointerId) return;
+    this.pointerId = null;
+    this._active = false;
+    this._x = 0;
+    this._y = 0;
+    this.nubX = 0;
+    this.nubY = 0;
+    this.draw();
+  }
+
+  /** Map stick deflection to world angular rates with a soft response curve. */
   rates(): JoystickRates {
-    const x = applyDeadzone(this._x);
-    const y = applyDeadzone(this._y);
+    const x = applyResponse(this._x);
+    const y = applyResponse(this._y);
     if (this.id === 'left') {
-      // Left: yaw (Y) + pitch (X)
       return { wx: y * MAX_RATE, wy: x * MAX_RATE, wz: 0 };
     }
-    // Right: roll (Z) + pitch (X)
     return { wx: y * MAX_RATE, wy: 0, wz: -x * MAX_RATE };
   }
 
@@ -90,55 +103,20 @@ export class VirtualJoystick {
   }
 
   dispose(): void {
-    this.canvas.removeEventListener('pointerdown', this.onDown);
-    window.removeEventListener('pointermove', this.onMove);
-    window.removeEventListener('pointerup', this.onUp);
-    window.removeEventListener('pointercancel', this.onUp);
+    this.canvas.remove();
   }
 
-  private onDown(e: PointerEvent): void {
-    if (e.button !== 0 && e.pointerType === 'mouse') return;
-    if (this.pointerId != null) return;
-    e.preventDefault();
-    e.stopPropagation();
-    this.pointerId = e.pointerId;
-    this._active = true;
-    try {
-      this.canvas.setPointerCapture(e.pointerId);
-    } catch {
-      /* ignore */
-    }
-    this.updateFromEvent(e);
-  }
-
-  private onMove(e: PointerEvent): void {
-    if (e.pointerId !== this.pointerId) return;
-    e.preventDefault();
-    this.updateFromEvent(e);
-  }
-
-  private onUp(e: PointerEvent): void {
-    if (e.pointerId !== this.pointerId) return;
-    this.pointerId = null;
-    this._active = false;
-    this._x = 0;
-    this._y = 0;
-    this.nubX = 0;
-    this.nubY = 0;
-    this.draw();
-  }
-
-  private updateFromEvent(e: PointerEvent): void {
+  private updateFromPoint(clientX: number, clientY: number): void {
     const rect = this.canvas.getBoundingClientRect();
-    const lx = e.clientX - rect.left - this.cx;
-    const ly = e.clientY - rect.top - this.cy;
+    const lx = clientX - rect.left - this.cx;
+    const ly = clientY - rect.top - this.cy;
     const dist = Math.hypot(lx, ly);
     const max = this.radius;
     const clamped = dist > max && dist > 0 ? max / dist : 1;
     this.nubX = lx * clamped;
     this.nubY = ly * clamped;
     this._x = this.nubX / max;
-    this._y = -this.nubY / max; // screen Y down → stick Y up
+    this._y = -this.nubY / max;
     this.draw();
   }
 
@@ -147,20 +125,17 @@ export class VirtualJoystick {
     const size = this.canvas.width / (Math.min(window.devicePixelRatio || 1, 2));
     ctx.clearRect(0, 0, size, size);
 
-    // Soft pad
     ctx.beginPath();
     ctx.arc(this.cx, this.cy, this.radius * 1.35, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(12, 16, 24, 0.55)';
     ctx.fill();
 
-    // Base ring
     ctx.beginPath();
     ctx.arc(this.cx, this.cy, this.radius, 0, Math.PI * 2);
     ctx.strokeStyle = this._active ? 'rgba(94, 234, 212, 0.7)' : 'rgba(255,255,255,0.22)';
     ctx.lineWidth = 2.5;
     ctx.stroke();
 
-    // Axis cues
     ctx.strokeStyle = 'rgba(255,255,255,0.1)';
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -170,7 +145,6 @@ export class VirtualJoystick {
     ctx.lineTo(this.cx, this.cy + this.radius * 0.85);
     ctx.stroke();
 
-    // Nub
     const nx = this.cx + this.nubX;
     const ny = this.cy + this.nubY;
     const nubR = this.radius * 0.42;
@@ -187,14 +161,14 @@ export class VirtualJoystick {
   }
 }
 
-function applyDeadzone(v: number): number {
+/** Deadzone + quadratic curve so small motions stay precise. */
+export function applyResponse(v: number): number {
   const a = Math.abs(v);
   if (a < DEADZONE) return 0;
-  const scaled = (a - DEADZONE) / (1 - DEADZONE);
-  return Math.sign(v) * Math.min(1, scaled);
+  const t = Math.min(1, (a - DEADZONE) / (1 - DEADZONE));
+  return Math.sign(v) * t * t;
 }
 
-/** Combine left + right stick rates. */
 export function combineStickRates(left: JoystickRates, right: JoystickRates): JoystickRates {
   return {
     wx: left.wx + right.wx,

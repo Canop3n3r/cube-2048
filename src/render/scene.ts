@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Board, Orientation, TileSlide } from '../engine/types';
+import type { Board, Orientation, SignedAxis, TileSlide } from '../engine/types';
 import {
   IDENTITY_QUAT,
   integrateQuat,
@@ -7,12 +7,14 @@ import {
   quatNormalize,
   type Quat,
 } from '../engine/quat';
+import { snapQuatToNearest } from '../engine/rotation';
 import { createWireframe } from './wireframe';
 import { TileRenderer } from './tiles';
 
 const CELL = 1;
-const DAMPING = 3.8; // 1/s — silky inertia when sticks release
-const IMPULSE_GAIN = 2.6;
+const DAMPING = 5.2;
+const LOCK_DURATION = 0.28;
+const SLIDE_MS = 280;
 
 export class GameScene {
   readonly renderer: THREE.WebGLRenderer;
@@ -21,14 +23,19 @@ export class GameScene {
   readonly cubeRoot: THREE.Group;
   readonly tiles: TileRenderer;
 
-  /** Free continuous orientation — never snapped. */
   private quat: Quat = quatClone(IDENTITY_QUAT);
-  /** World-space angular velocity (rad/s). */
   private omega: [number, number, number] = [0, 0, 0];
-  /** External stick rates applied each frame. */
   private stickRates: [number, number, number] = [0, 0, 0];
 
-  private animToken = 0;
+  private locking = false;
+  private lockFrom = new THREE.Quaternion();
+  private lockTo = new THREE.Quaternion();
+  private lockT = 1;
+  private lockOnDone: (() => void) | null = null;
+
+  private moveToken = 0;
+  /** When true, joystick spin is ignored so tile motion stays readable. */
+  private freezeSpin = false;
 
   constructor(container: HTMLElement) {
     this.scene = new THREE.Scene();
@@ -85,6 +92,9 @@ export class GameScene {
   setOrientation(o: Orientation): void {
     this.quat = quatNormalize(quatClone(o));
     this.omega = [0, 0, 0];
+    this.locking = false;
+    this.lockOnDone = null;
+    this.freezeSpin = false;
     this.applyRootRotation();
   }
 
@@ -92,29 +102,21 @@ export class GameScene {
     return quatClone(this.quat);
   }
 
-  /** Joystick angular rates (rad/s) in world space. */
   setStickRates(wx: number, wy: number, wz: number): void {
     this.stickRates = [wx, wy, wz];
-  }
-
-  /**
-   * Add a fluid rotational impulse from a screen flick (no 90° snap).
-   * axis should be a unit world axis; strength scales with flick speed.
-   */
-  addFlickImpulse(axis: readonly [number, number, number], strength: number): void {
-    const s = Math.min(strength, 3.5) * IMPULSE_GAIN;
-    this.omega[0] += axis[0] * s;
-    this.omega[1] += axis[1] * s;
-    this.omega[2] += axis[2] * s;
   }
 
   syncBoard(board: Board, spawnIndex?: number | null): void {
     this.tiles.sync(board, spawnIndex);
   }
 
+  shakeBlocked(axis: SignedAxis): void {
+    this.tiles.shakeBlocked(axis.axis, axis.sign);
+  }
+
   /**
-   * Snappy compress animation (~100ms). Interrupts prior tile anim for rapid flicks.
-   * Cube keeps spinning freely the whole time.
+   * Freeze the cube, animate tile paths, then lock to the nearest 90° pose
+   * so the player can read where every numbered cube drifted.
    */
   animateCompress(
     fromBoard: Board,
@@ -124,17 +126,41 @@ export class GameScene {
     spawnIndex: number | null | undefined,
     onDone: () => void,
   ): void {
-    const token = ++this.animToken;
-    this.tiles.animateSlides(fromBoard, slides, mergedBoard, null, 100, () => {
-      if (token !== this.animToken) return;
-      this.tiles.sync(finalBoard, spawnIndex);
-      onDone();
+    const token = ++this.moveToken;
+    this.freezeSpin = true;
+    this.omega = [0, 0, 0];
+    this.locking = false;
+
+    this.tiles.animateSlides(fromBoard, slides, mergedBoard, null, SLIDE_MS, () => {
+      if (token !== this.moveToken) return;
+      this.lockToNearest(() => {
+        if (token !== this.moveToken) return;
+        this.tiles.sync(finalBoard, spawnIndex);
+        this.freezeSpin = false;
+        onDone();
+      });
     });
   }
 
-  /** Cancel in-flight tile animation (for rapid consecutive flicks). */
   cancelTileAnim(): void {
-    this.animToken++;
+    this.moveToken++;
+    this.tiles.cancelAnim();
+    this.freezeSpin = false;
+    this.locking = false;
+    this.lockOnDone = null;
+  }
+
+  private lockToNearest(onDone: () => void): void {
+    const target = snapQuatToNearest(this.quat);
+    this.lockFrom.set(this.quat[0], this.quat[1], this.quat[2], this.quat[3]);
+    this.lockTo.set(target[0], target[1], target[2], target[3]);
+    // Take the short path
+    if (this.lockFrom.dot(this.lockTo) < 0) {
+      this.lockTo.set(-target[0], -target[1], -target[2], -target[3]);
+    }
+    this.lockT = 0;
+    this.locking = true;
+    this.lockOnDone = onDone;
   }
 
   private applyRootRotation(): void {
@@ -142,28 +168,44 @@ export class GameScene {
   }
 
   update(dt: number): void {
-    // Blend stick command into omega, then damp when released
-    const [sx, sy, sz] = this.stickRates;
-    const stickMag = Math.hypot(sx, sy, sz);
-    if (stickMag > 1e-4) {
-      // Follow stick quickly for responsive spin
-      const blend = Math.min(1, dt * 18);
-      this.omega[0] += (sx - this.omega[0]) * blend;
-      this.omega[1] += (sy - this.omega[1]) * blend;
-      this.omega[2] += (sz - this.omega[2]) * blend;
-    } else {
-      const damp = Math.exp(-DAMPING * dt);
-      this.omega[0] *= damp;
-      this.omega[1] *= damp;
-      this.omega[2] *= damp;
-      if (Math.hypot(this.omega[0], this.omega[1], this.omega[2]) < 0.01) {
-        this.omega = [0, 0, 0];
+    if (this.locking) {
+      this.lockT = Math.min(1, this.lockT + dt / LOCK_DURATION);
+      const e = easeOutCubic(this.lockT);
+      const q = new THREE.Quaternion().slerpQuaternions(this.lockFrom, this.lockTo, e);
+      this.quat = [q.x, q.y, q.z, q.w];
+      this.applyRootRotation();
+      if (this.lockT >= 1) {
+        this.locking = false;
+        const done = this.lockOnDone;
+        this.lockOnDone = null;
+        done?.();
       }
+      this.tiles.update(dt);
+      return;
     }
 
-    if (Math.hypot(this.omega[0], this.omega[1], this.omega[2]) > 1e-6) {
-      this.quat = integrateQuat(this.quat, this.omega, dt);
-      this.applyRootRotation();
+    if (!this.freezeSpin) {
+      const [sx, sy, sz] = this.stickRates;
+      const stickMag = Math.hypot(sx, sy, sz);
+      if (stickMag > 1e-4) {
+        const blend = Math.min(1, dt * 10);
+        this.omega[0] += (sx - this.omega[0]) * blend;
+        this.omega[1] += (sy - this.omega[1]) * blend;
+        this.omega[2] += (sz - this.omega[2]) * blend;
+      } else {
+        const damp = Math.exp(-DAMPING * dt);
+        this.omega[0] *= damp;
+        this.omega[1] *= damp;
+        this.omega[2] *= damp;
+        if (Math.hypot(this.omega[0], this.omega[1], this.omega[2]) < 0.01) {
+          this.omega = [0, 0, 0];
+        }
+      }
+
+      if (Math.hypot(this.omega[0], this.omega[1], this.omega[2]) > 1e-6) {
+        this.quat = integrateQuat(this.quat, this.omega, dt);
+        this.applyRootRotation();
+      }
     }
 
     this.tiles.update(dt);
@@ -172,4 +214,8 @@ export class GameScene {
   render(): void {
     this.renderer.render(this.scene, this.camera);
   }
+}
+
+function easeOutCubic(t: number): number {
+  return 1 - Math.pow(1 - t, 3);
 }

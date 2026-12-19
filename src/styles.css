@@ -138,6 +138,7 @@ body {
   gap: 8px;
   z-index: 3;
   pointer-events: auto;
+  touch-action: none;
   background: linear-gradient(180deg, transparent 0%, rgba(8, 10, 16, 0.55) 35%, rgba(8, 10, 16, 0.82) 100%);
 }
 
