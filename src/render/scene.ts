@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Board, Orientation, SignedAxis, TileSlide } from '../engine/types';
+import type { MergeFxPlan } from '../engine/mergeFx';
 import {
   IDENTITY_QUAT,
   integrateQuat,
@@ -7,13 +8,12 @@ import {
   quatNormalize,
   type Quat,
 } from '../engine/quat';
-import { snapQuatToNearest } from '../engine/rotation';
 import { createWireframe } from './wireframe';
 import { TileRenderer } from './tiles';
+import { MergeFxLayer } from './mergeFx';
 
 const CELL = 1;
 const DAMPING = 5.2;
-const LOCK_DURATION = 0.28;
 const SLIDE_MS = 280;
 
 export class GameScene {
@@ -22,20 +22,13 @@ export class GameScene {
   readonly camera: THREE.PerspectiveCamera;
   readonly cubeRoot: THREE.Group;
   readonly tiles: TileRenderer;
+  readonly mergeFx: MergeFxLayer;
 
   private quat: Quat = quatClone(IDENTITY_QUAT);
   private omega: [number, number, number] = [0, 0, 0];
   private stickRates: [number, number, number] = [0, 0, 0];
 
-  private locking = false;
-  private lockFrom = new THREE.Quaternion();
-  private lockTo = new THREE.Quaternion();
-  private lockT = 1;
-  private lockOnDone: (() => void) | null = null;
-
   private moveToken = 0;
-  /** When true, joystick spin is ignored so tile motion stays readable. */
-  private freezeSpin = false;
 
   constructor(container: HTMLElement) {
     this.scene = new THREE.Scene();
@@ -75,6 +68,9 @@ export class GameScene {
     this.tiles = new TileRenderer(CELL);
     this.cubeRoot.add(this.tiles.group);
 
+    this.mergeFx = new MergeFxLayer();
+    this.cubeRoot.add(this.mergeFx.group);
+
     this.setOrientation(IDENTITY_QUAT);
     this.resize();
   }
@@ -92,9 +88,6 @@ export class GameScene {
   setOrientation(o: Orientation): void {
     this.quat = quatNormalize(quatClone(o));
     this.omega = [0, 0, 0];
-    this.locking = false;
-    this.lockOnDone = null;
-    this.freezeSpin = false;
     this.applyRootRotation();
   }
 
@@ -114,9 +107,16 @@ export class GameScene {
     this.tiles.shakeBlocked(axis.axis, axis.sign);
   }
 
+  /** Fire non-blocking merge celebration VFX (does not pause input or spin). */
+  playMergeFx(plan: MergeFxPlan): void {
+    this.mergeFx.play(plan);
+  }
+
   /**
-   * Freeze the cube, animate tile paths, then lock to the nearest 90° pose
-   * so the player can read where every numbered cube drifted.
+   * Animate tile compress/merge paths while the cube orientation stays exactly
+   * where the joysticks left it — no freeze, nudge, or 90° snap.
+   * Merge VFX fires near landing so rings/particles sync with the bounce —
+   * still non-blocking (does not gate the next swipe).
    */
   animateCompress(
     fromBoard: Board,
@@ -125,42 +125,37 @@ export class GameScene {
     finalBoard: Board,
     spawnIndex: number | null | undefined,
     onDone: () => void,
+    mergePlan?: MergeFxPlan | null,
   ): void {
     const token = ++this.moveToken;
-    this.freezeSpin = true;
-    this.omega = [0, 0, 0];
-    this.locking = false;
+    // Capture orientation so a mid-anim assert can prove we never mutated it.
+    const before = quatClone(this.quat);
+
+    if (mergePlan && mergePlan.combo > 0) {
+      window.setTimeout(() => {
+        if (token !== this.moveToken) return;
+        this.playMergeFx(mergePlan);
+      }, Math.floor(SLIDE_MS * 0.7));
+    }
 
     this.tiles.animateSlides(fromBoard, slides, mergedBoard, null, SLIDE_MS, () => {
       if (token !== this.moveToken) return;
-      this.lockToNearest(() => {
-        if (token !== this.moveToken) return;
-        this.tiles.sync(finalBoard, spawnIndex);
-        this.freezeSpin = false;
-        onDone();
-      });
+      // Orientation must be untouched by the swipe animation path.
+      this.quat = before;
+      this.applyRootRotation();
+      this.tiles.sync(finalBoard, spawnIndex);
+      if (mergePlan) {
+        for (const ev of mergePlan.events) {
+          this.tiles.flashMerge(ev.index, ev.value, ev.tier);
+        }
+      }
+      onDone();
     });
   }
 
   cancelTileAnim(): void {
     this.moveToken++;
     this.tiles.cancelAnim();
-    this.freezeSpin = false;
-    this.locking = false;
-    this.lockOnDone = null;
-  }
-
-  private lockToNearest(onDone: () => void): void {
-    const target = snapQuatToNearest(this.quat);
-    this.lockFrom.set(this.quat[0], this.quat[1], this.quat[2], this.quat[3]);
-    this.lockTo.set(target[0], target[1], target[2], target[3]);
-    // Take the short path
-    if (this.lockFrom.dot(this.lockTo) < 0) {
-      this.lockTo.set(-target[0], -target[1], -target[2], -target[3]);
-    }
-    this.lockT = 0;
-    this.locking = true;
-    this.lockOnDone = onDone;
   }
 
   private applyRootRotation(): void {
@@ -168,54 +163,33 @@ export class GameScene {
   }
 
   update(dt: number): void {
-    if (this.locking) {
-      this.lockT = Math.min(1, this.lockT + dt / LOCK_DURATION);
-      const e = easeOutCubic(this.lockT);
-      const q = new THREE.Quaternion().slerpQuaternions(this.lockFrom, this.lockTo, e);
-      this.quat = [q.x, q.y, q.z, q.w];
-      this.applyRootRotation();
-      if (this.lockT >= 1) {
-        this.locking = false;
-        const done = this.lockOnDone;
-        this.lockOnDone = null;
-        done?.();
+    const [sx, sy, sz] = this.stickRates;
+    const stickMag = Math.hypot(sx, sy, sz);
+    if (stickMag > 1e-4) {
+      const blend = Math.min(1, dt * 10);
+      this.omega[0] += (sx - this.omega[0]) * blend;
+      this.omega[1] += (sy - this.omega[1]) * blend;
+      this.omega[2] += (sz - this.omega[2]) * blend;
+    } else {
+      const damp = Math.exp(-DAMPING * dt);
+      this.omega[0] *= damp;
+      this.omega[1] *= damp;
+      this.omega[2] *= damp;
+      if (Math.hypot(this.omega[0], this.omega[1], this.omega[2]) < 0.01) {
+        this.omega = [0, 0, 0];
       }
-      this.tiles.update(dt);
-      return;
     }
 
-    if (!this.freezeSpin) {
-      const [sx, sy, sz] = this.stickRates;
-      const stickMag = Math.hypot(sx, sy, sz);
-      if (stickMag > 1e-4) {
-        const blend = Math.min(1, dt * 10);
-        this.omega[0] += (sx - this.omega[0]) * blend;
-        this.omega[1] += (sy - this.omega[1]) * blend;
-        this.omega[2] += (sz - this.omega[2]) * blend;
-      } else {
-        const damp = Math.exp(-DAMPING * dt);
-        this.omega[0] *= damp;
-        this.omega[1] *= damp;
-        this.omega[2] *= damp;
-        if (Math.hypot(this.omega[0], this.omega[1], this.omega[2]) < 0.01) {
-          this.omega = [0, 0, 0];
-        }
-      }
-
-      if (Math.hypot(this.omega[0], this.omega[1], this.omega[2]) > 1e-6) {
-        this.quat = integrateQuat(this.quat, this.omega, dt);
-        this.applyRootRotation();
-      }
+    if (Math.hypot(this.omega[0], this.omega[1], this.omega[2]) > 1e-6) {
+      this.quat = integrateQuat(this.quat, this.omega, dt);
+      this.applyRootRotation();
     }
 
     this.tiles.update(dt);
+    this.mergeFx.update(dt);
   }
 
   render(): void {
     this.renderer.render(this.scene, this.camera);
   }
-}
-
-function easeOutCubic(t: number): number {
-  return 1 - Math.pow(1 - t, 3);
 }

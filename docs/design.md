@@ -2,7 +2,7 @@
 
 ## Goal
 
-A clean, minimal, mobile-first **4×4×4** 3D Cube 2048. Dual virtual joysticks spin the cube; flicks compress/merge along the nearest local axis. After each successful swipe the cube locks to a discrete 90° pose so tile motion stays readable.
+A clean, minimal, mobile-first **4×4×4** 3D Cube 2048. Dual virtual joysticks spin the cube; flicks compress/merge along the nearest local axis. The cube stays at whatever free angle the sticks left it — swipes never rotate or snap orientation.
 
 ## Architecture
 
@@ -17,9 +17,24 @@ A clean, minimal, mobile-first **4×4×4** 3D Cube 2048. Dual virtual joysticks 
 
 - Document-level **Touch Events** (iOS-safe multi-touch) + mouse Pointer Events.
 - Left stick: yaw + pitch. Right stick: roll + pitch. Quadratic response, ~1.55 rad/s max.
-- Flick the cube (or arrows / WASD) to compress.
-- Successful swipe: freeze spin → animate numbered tiles along path trails → snap/lock to nearest 90°.
+- **Joysticks only** control cube rotation (free quaternion). No swipe impulse, nudge, or 90° face-snap.
+- Flick the cube (or arrows / WASD) to compress tiles along the nearest local axis for the current orientation.
+- Successful swipe: animate numbered tiles along path trails; cube orientation is untouched.
 - Blocked swipe: every numbered cube shakes along the blocked axis.
+
+## Merge & combo VFX
+
+Non-blocking celebrations scale with the merged value:
+
+| Tier | Values | Feel |
+|------|--------|------|
+| 1 | 4 | Soft pop + glow ring + tiny sparkles |
+| 2 | 8–16 | Snappier pop, crisp ring, color burst |
+| 3 | 32–64 | Punchy bounce, shockwave, 3D spark burst, emissive flash |
+| 4 | 128–512 | Multi-ring shockwave, particle shower, combo callout |
+| 5 | 1024+ | Layered shockwaves, golden/prismatic confetti, intense glow |
+
+Multi-merge swipes show a floating `×N COMBO!` callout. VFX never blocks the next swipe.
 
 ## Grid & rules
 

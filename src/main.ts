@@ -6,11 +6,8 @@ import {
   keepPlaying,
   setOrientation,
 } from './engine/game';
-import {
-  screenToLocalAxis,
-  screenVectorToLocalAxis,
-  snapQuatToNearest,
-} from './engine/rotation';
+import { screenToLocalAxis, screenVectorToLocalAxis } from './engine/rotation';
+import { mergeTargetsFromSlides, planMergeFx } from './engine/mergeFx';
 import type { GameState, ScreenDir, SignedAxis } from './engine/types';
 import { GameScene } from './render/scene';
 import { VirtualJoystick, combineStickRates } from './input/joysticks';
@@ -81,11 +78,12 @@ function bumpBlocked(axis: SignedAxis): void {
 }
 
 function runCompress(axis: SignedAxis): void {
-  if (moving) return;
   if (state.over) return;
   if (state.won && !state.keepPlaying) return;
 
-  state = setOrientation(state, scene.getOrientation());
+  // Capture free orientation from sticks — swipe must never mutate it.
+  const stickOrientation = scene.getOrientation();
+  state = setOrientation(state, stickOrientation);
 
   const prev = state;
   const out = applyCompress(state, axis);
@@ -101,20 +99,37 @@ function runCompress(axis: SignedAxis): void {
   const finalBoard = out.state.board;
   const slides = out.move?.slides ?? [];
   const spawnIndex = out.spawn?.index ?? null;
+  const merges = out.move?.merges ?? [];
+
+  // Interrupt prior tile slide so rapid swipes stay silky; merge VFX keeps playing.
+  if (moving) scene.cancelTileAnim();
 
   state = out.state;
+  // Keep the exact free quat the sticks left — no post-swipe snap.
+  state = setOrientation(state, stickOrientation);
+  scene.setOrientation(stickOrientation);
   moving = true;
   refreshHud();
 
-  scene.animateCompress(fromBoard, slides, mergedBoard, finalBoard, spawnIndex, () => {
-    // Lock logical orientation to the discrete pose we just snapped to
-    state = setOrientation(state, snapQuatToNearest(scene.getOrientation()));
-    scene.setOrientation(state.orientation);
-    moving = false;
-    persist();
-    refreshHud();
-    refreshOverlays();
-  });
+  const plan = planMergeFx(merges, mergeTargetsFromSlides(slides));
+
+  scene.animateCompress(
+    fromBoard,
+    slides,
+    mergedBoard,
+    finalBoard,
+    spawnIndex,
+    () => {
+      // Re-assert orientation unchanged after the tile animation finishes.
+      state = setOrientation(state, stickOrientation);
+      scene.setOrientation(stickOrientation);
+      moving = false;
+      persist();
+      refreshHud();
+      refreshOverlays();
+    },
+    plan.combo > 0 ? plan : null,
+  );
 }
 
 function onFlick(dx: number, dy: number): void {

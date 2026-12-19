@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { SIZE, coordOf } from '../engine/grid';
 import type { Board } from '../engine/types';
+import { mergeTierForValue, type MergeTier } from '../engine/mergeFx';
 import { styleForValue, textColorForValue } from './colors';
 
 const TILE_SCALE = 0.68; // ~65–70% of cell
@@ -53,6 +54,10 @@ interface TileMesh {
   index: number;
   pop: number; // 0..1 spawn animation
   basePos: THREE.Vector3;
+  /** Brief emissive flash after a merge lands (seconds remaining). */
+  flash: number;
+  flashPeak: number;
+  baseEmissive: number;
 }
 
 interface PathTrail {
@@ -146,7 +151,16 @@ export class TileRenderer {
         const isSpawn = spawnIndex === i;
         mesh.scale.setScalar(isSpawn ? 0.01 : 1);
         this.group.add(mesh);
-        tile = { mesh, value, index: i, pop: isSpawn ? 0 : 1, basePos: pos.clone() };
+        tile = {
+          mesh,
+          value,
+          index: i,
+          pop: isSpawn ? 0 : 1,
+          basePos: pos.clone(),
+          flash: 0,
+          flashPeak: styleForValue(value).emissiveIntensity,
+          baseEmissive: styleForValue(value).emissiveIntensity,
+        };
         this.tiles.set(key, tile);
       } else {
         const pos = this.cellWorldPos(i);
@@ -184,7 +198,8 @@ export class TileRenderer {
       from: THREE.Vector3;
       to: THREE.Vector3;
       moving: boolean;
-      mergePulse: boolean;
+      mergeTier: MergeTier | 0;
+      bounceAmp: number;
       trail: THREE.Line | null;
       ghosts: THREE.Mesh[];
     }> = [];
@@ -201,6 +216,8 @@ export class TileRenderer {
       if (moving) mesh.scale.setScalar(1.06);
       this.group.add(mesh);
 
+      const mergeTier = s.mergedValue !== undefined ? mergeTierForValue(s.mergedValue) : 0;
+      const bounceAmp = mergeBounceAmp(mergeTier);
       const ghosts: THREE.Mesh[] = [];
       if (moving) {
         const trail = makeTrail(from, to, s.mergedValue !== undefined);
@@ -219,7 +236,8 @@ export class TileRenderer {
           from,
           to,
           moving,
-          mergePulse: s.mergedValue !== undefined,
+          mergeTier,
+          bounceAmp,
           trail,
           ghosts,
         });
@@ -229,7 +247,8 @@ export class TileRenderer {
           from,
           to,
           moving,
-          mergePulse: s.mergedValue !== undefined,
+          mergeTier,
+          bounceAmp,
           trail: null,
           ghosts,
         });
@@ -248,7 +267,8 @@ export class TileRenderer {
         from: pos.clone(),
         to: pos.clone(),
         moving: false,
-        mergePulse: false,
+        mergeTier: 0,
+        bounceAmp: 0,
         trail: null,
         ghosts: [],
       });
@@ -283,9 +303,9 @@ export class TileRenderer {
             mat.opacity = 0.15 + 0.7 * (1 - t * 0.35);
           }
         }
-        if (a.mergePulse && t > 0.72) {
+        if (a.mergeTier > 0 && t > 0.72) {
           const p = (t - 0.72) / 0.28;
-          a.mesh.scale.setScalar(1 + 0.18 * Math.sin(Math.PI * p));
+          a.mesh.scale.setScalar(1 + a.bounceAmp * Math.sin(Math.PI * p));
         }
       }
       if (t < 1) {
@@ -316,6 +336,14 @@ export class TileRenderer {
     this.shakeAxis.set(axis === 0 ? sign : 0, axis === 1 ? sign : 0, axis === 2 ? sign : 0);
   }
 
+  /** Brief emissive flash on a merged tile — intensity scales with tier. */
+  flashMerge(index: number, value: number, tier: MergeTier): void {
+    const tile = [...this.tiles.values()].find((t) => t.index === index && t.value === value);
+    if (!tile) return;
+    tile.flash = 0.18 + tier * 0.05;
+    tile.flashPeak = tile.baseEmissive * (1.6 + tier * 0.55);
+  }
+
   cancelAnim(): void {
     this.animToken++;
   }
@@ -326,6 +354,13 @@ export class TileRenderer {
         tile.pop = Math.min(1, tile.pop + dt * 4.5);
         const s = easeOutBack(tile.pop);
         tile.mesh.scale.setScalar(s);
+      }
+      if (tile.flash > 0) {
+        tile.flash = Math.max(0, tile.flash - dt);
+        const u = tile.flash > 0 ? Math.min(1, tile.flash / 0.2) : 0;
+        const intensity = tile.baseEmissive + (tile.flashPeak - tile.baseEmissive) * u;
+        setMeshEmissive(tile.mesh, intensity);
+        if (tile.flash === 0) setMeshEmissive(tile.mesh, tile.baseEmissive);
       }
     }
 
@@ -370,6 +405,26 @@ export class TileRenderer {
       disposeLine(tr.line);
     }
     this.trails.length = 0;
+  }
+}
+
+function mergeBounceAmp(tier: MergeTier | 0): number {
+  if (tier <= 0) return 0;
+  if (tier === 1) return 0.14;
+  if (tier === 2) return 0.22;
+  if (tier === 3) return 0.32;
+  if (tier === 4) return 0.42;
+  return 0.55;
+}
+
+function setMeshEmissive(mesh: THREE.Mesh, intensity: number): void {
+  const mats = mesh.material;
+  if (Array.isArray(mats)) {
+    for (const m of mats) {
+      (m as THREE.MeshStandardMaterial).emissiveIntensity = intensity;
+    }
+  } else {
+    (mats as THREE.MeshStandardMaterial).emissiveIntensity = intensity;
   }
 }
 
