@@ -58,6 +58,7 @@ export class MultiTouchRouter {
     for (let i = 0; i < e.changedTouches.length; i++) {
       const t = e.changedTouches.item(i);
       if (!t) continue;
+      // Invisible overlay buttons used to sit over the cube; ignore non-game targets.
       const target = this.handlers.hitTest(t.clientX, t.clientY);
       if (target === 'other') continue;
       handled = true;

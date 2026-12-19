@@ -186,6 +186,7 @@ export class TileRenderer {
       moving: boolean;
       mergePulse: boolean;
       trail: THREE.Line | null;
+      ghosts: THREE.Mesh[];
     }> = [];
 
     const used = new Set<number>();
@@ -200,20 +201,39 @@ export class TileRenderer {
       if (moving) mesh.scale.setScalar(1.06);
       this.group.add(mesh);
 
-      let trail: THREE.Line | null = null;
+      const ghosts: THREE.Mesh[] = [];
       if (moving) {
-        trail = makeTrail(from, to, s.mergedValue !== undefined);
+        const trail = makeTrail(from, to, s.mergedValue !== undefined);
         this.group.add(trail);
+        // Ghost steps along the path so drift direction is obvious on a phone
+        for (let g = 1; g <= 3; g++) {
+          const ghost = this.makeMesh(s.value);
+          ghost.position.lerpVectors(from, to, g / 4);
+          ghost.scale.setScalar(0.72);
+          setMeshOpacity(ghost, 0.22 + g * 0.08);
+          this.group.add(ghost);
+          ghosts.push(ghost);
+        }
+        animating.push({
+          mesh,
+          from,
+          to,
+          moving,
+          mergePulse: s.mergedValue !== undefined,
+          trail,
+          ghosts,
+        });
+      } else {
+        animating.push({
+          mesh,
+          from,
+          to,
+          moving,
+          mergePulse: s.mergedValue !== undefined,
+          trail: null,
+          ghosts,
+        });
       }
-
-      animating.push({
-        mesh,
-        from,
-        to,
-        moving,
-        mergePulse: s.mergedValue !== undefined,
-        trail,
-      });
     }
 
     for (let i = 0; i < fromBoard.length; i++) {
@@ -230,6 +250,7 @@ export class TileRenderer {
         moving: false,
         mergePulse: false,
         trail: null,
+        ghosts: [],
       });
     }
 
@@ -242,6 +263,10 @@ export class TileRenderer {
           if (a.trail) {
             this.group.remove(a.trail);
             disposeLine(a.trail);
+          }
+          for (const g of a.ghosts) {
+            this.group.remove(g);
+            disposeMesh(g);
           }
         }
         return;
@@ -272,6 +297,10 @@ export class TileRenderer {
           if (a.trail) {
             // Keep trails briefly so the path stays readable after landing
             this.trails.push({ line: a.trail, life: 0.28 });
+          }
+          for (const g of a.ghosts) {
+            this.group.remove(g);
+            disposeMesh(g);
           }
         }
         this.sync(toBoard, spawnIndex);
@@ -341,6 +370,23 @@ export class TileRenderer {
       disposeLine(tr.line);
     }
     this.trails.length = 0;
+  }
+}
+
+function setMeshOpacity(mesh: THREE.Mesh, opacity: number): void {
+  const mats = mesh.material;
+  if (Array.isArray(mats)) {
+    for (const m of mats) {
+      const mat = m as THREE.MeshStandardMaterial;
+      mat.transparent = true;
+      mat.opacity = opacity;
+      mat.depthWrite = false;
+    }
+  } else {
+    const mat = mats as THREE.MeshStandardMaterial;
+    mat.transparent = true;
+    mat.opacity = opacity;
+    mat.depthWrite = false;
   }
 }
 
