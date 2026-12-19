@@ -2,51 +2,44 @@
 
 ## Goal
 
-A clean, minimal, mobile-first **4×4×4** 3D Cube 2048. Dual virtual joysticks spin the cube freely; flicks on the cube compress/merge along the nearest local axis through the live orientation.
+A clean, minimal, mobile-first **4×4×4** 3D Cube 2048. Dual virtual joysticks spin the cube; flicks compress/merge along the nearest local axis. The cube stays at whatever free angle the sticks left it — swipes never rotate or snap orientation.
 
 ## Architecture
 
 ```
 ┌──────────────┐   ┌──────────────┐   ┌─────────────┐
-│  Joysticks + │ → │  Game Engine │ → │  Renderer   │
-│  Flick / KB  │   │  (pure TS)   │   │  (Three.js) │
+│  Multi-touch │ → │  Game Engine │ → │  Renderer   │
+│  sticks+flick│   │  (pure TS)   │   │  (Three.js) │
 └──────────────┘   └──────────────┘   └─────────────┘
 ```
 
-- **`src/engine/`** — pure logic: grid, slide/merge, free quaternion orientation helpers, screen-vector→local-axis projection, compress (no snap), undo, serialize.
-- **`src/render/`** — Three.js scene, continuous quaternion + angular velocity / damping, tile meshes.
-- **`src/input/`** — dual virtual joysticks (per-`pointerId`), multi-touch flick on canvas, keyboard.
-- **`src/ui/`** — HUD, overlays, persistence.
+## Controls
+
+- Document-level **Touch Events** (iOS-safe multi-touch) + mouse Pointer Events.
+- Left stick: yaw + pitch. Right stick: roll + pitch. Quadratic response, ~1.55 rad/s max.
+- **Joysticks only** control cube rotation (free quaternion). No swipe impulse, nudge, or 90° face-snap.
+- Flick the cube (or arrows / WASD) to compress tiles along the nearest local axis for the current orientation.
+- Successful swipe: animate numbered tiles along path trails; cube orientation is untouched.
+- Blocked swipe: every numbered cube shakes along the blocked axis.
+
+## Merge & combo VFX
+
+Non-blocking celebrations scale with the merged value:
+
+| Tier | Values | Feel |
+|------|--------|------|
+| 1 | 4 | Soft pop + glow ring + tiny sparkles |
+| 2 | 8–16 | Snappier pop, crisp ring, color burst |
+| 3 | 32–64 | Punchy bounce, shockwave, 3D spark burst, emissive flash |
+| 4 | 128–512 | Multi-ring shockwave, particle shower, combo callout |
+| 5 | 1024+ | Layered shockwaves, golden/prismatic confetti, intense glow |
+
+Multi-merge swipes show a floating `×N COMBO!` callout. VFX never blocks the next swipe.
 
 ## Grid & rules
 
-- Cells: `x, y, z ∈ {0,1,2,3}` (64 cells). Value `0` = empty.
-- Compress along one local axis (`±X`, `±Y`, `±Z`) with classic 2048 merge. Score += merged value.
-- Spawn after a successful compress: `2` (90%) or `4` (10%).
-- **Game over** only when no legal slide exists on any of the six signed axes.
-- **Win** at first reaching `2048`.
+Classic 2048 merge in 4×4×4. Game over only when no axis has a legal move. Win at 2048.
 
-## Free orientation (no snapping)
+## Persistence
 
-Orientation is a **unit quaternion** (continuous). Joysticks drive world-space angular velocity with inertia damping on release. Wherever you stop, it stays — **no** 90° / nearest-face snap.
-
-- Left stick: yaw (Y) + pitch (X)
-- Right stick: roll (Z) + pitch (X)
-- Both sticks combine for full 3-axis spin
-
-## Flick-to-compress
-
-Screen flick vector `(dx, -dy, 0)` is projected through `Rᵀ` (inverse of the live quaternion) to the closest of 6 local axes, then compress/merge runs. A small rotational impulse nudges the cube in the flick direction (never a discrete tumble). Tile anim ~100ms; consecutive flicks interrupt prior anim.
-
-Keyboard arrows / WASD compress via the same projection using cardinal screen directions.
-
-## UI / PWA
-
-- Full-viewport portrait (`100dvh`), cube above a bottom control bar with two joysticks + Undo / New Game.
-- `touch-action: none`, no overscroll bounce, safe-area insets.
-- Persist board, free quaternion, score, best in `localStorage` (schema v2).
-
-## Testing & deploy
-
-- Unit tests (`vitest`) cover engine, quaternion math, flick projection, multi-touch pointer registry.
-- GitHub Actions → GitHub Pages on push to `main`.
+`localStorage` schema v2 (quaternion). v1 matrix saves migrate automatically.

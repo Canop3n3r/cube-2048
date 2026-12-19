@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import type { Board, Orientation, TileSlide } from '../engine/types';
+import type { Board, Orientation, SignedAxis, TileSlide } from '../engine/types';
+import type { MergeFxPlan } from '../engine/mergeFx';
 import {
   IDENTITY_QUAT,
   integrateQuat,
@@ -9,10 +10,11 @@ import {
 } from '../engine/quat';
 import { createWireframe } from './wireframe';
 import { TileRenderer } from './tiles';
+import { MergeFxLayer } from './mergeFx';
 
 const CELL = 1;
-const DAMPING = 3.8; // 1/s — silky inertia when sticks release
-const IMPULSE_GAIN = 2.6;
+const DAMPING = 5.2;
+const SLIDE_MS = 280;
 
 export class GameScene {
   readonly renderer: THREE.WebGLRenderer;
@@ -20,15 +22,13 @@ export class GameScene {
   readonly camera: THREE.PerspectiveCamera;
   readonly cubeRoot: THREE.Group;
   readonly tiles: TileRenderer;
+  readonly mergeFx: MergeFxLayer;
 
-  /** Free continuous orientation — never snapped. */
   private quat: Quat = quatClone(IDENTITY_QUAT);
-  /** World-space angular velocity (rad/s). */
   private omega: [number, number, number] = [0, 0, 0];
-  /** External stick rates applied each frame. */
   private stickRates: [number, number, number] = [0, 0, 0];
 
-  private animToken = 0;
+  private moveToken = 0;
 
   constructor(container: HTMLElement) {
     this.scene = new THREE.Scene();
@@ -68,6 +68,9 @@ export class GameScene {
     this.tiles = new TileRenderer(CELL);
     this.cubeRoot.add(this.tiles.group);
 
+    this.mergeFx = new MergeFxLayer();
+    this.cubeRoot.add(this.mergeFx.group);
+
     this.setOrientation(IDENTITY_QUAT);
     this.resize();
   }
@@ -92,29 +95,28 @@ export class GameScene {
     return quatClone(this.quat);
   }
 
-  /** Joystick angular rates (rad/s) in world space. */
   setStickRates(wx: number, wy: number, wz: number): void {
     this.stickRates = [wx, wy, wz];
-  }
-
-  /**
-   * Add a fluid rotational impulse from a screen flick (no 90° snap).
-   * axis should be a unit world axis; strength scales with flick speed.
-   */
-  addFlickImpulse(axis: readonly [number, number, number], strength: number): void {
-    const s = Math.min(strength, 3.5) * IMPULSE_GAIN;
-    this.omega[0] += axis[0] * s;
-    this.omega[1] += axis[1] * s;
-    this.omega[2] += axis[2] * s;
   }
 
   syncBoard(board: Board, spawnIndex?: number | null): void {
     this.tiles.sync(board, spawnIndex);
   }
 
+  shakeBlocked(axis: SignedAxis): void {
+    this.tiles.shakeBlocked(axis.axis, axis.sign);
+  }
+
+  /** Fire non-blocking merge celebration VFX (does not pause input or spin). */
+  playMergeFx(plan: MergeFxPlan): void {
+    this.mergeFx.play(plan);
+  }
+
   /**
-   * Snappy compress animation (~100ms). Interrupts prior tile anim for rapid flicks.
-   * Cube keeps spinning freely the whole time.
+   * Animate tile compress/merge paths while the cube orientation stays exactly
+   * where the joysticks left it — no freeze, nudge, or 90° snap.
+   * Merge VFX fires near landing so rings/particles sync with the bounce —
+   * still non-blocking (does not gate the next swipe).
    */
   animateCompress(
     fromBoard: Board,
@@ -123,18 +125,37 @@ export class GameScene {
     finalBoard: Board,
     spawnIndex: number | null | undefined,
     onDone: () => void,
+    mergePlan?: MergeFxPlan | null,
   ): void {
-    const token = ++this.animToken;
-    this.tiles.animateSlides(fromBoard, slides, mergedBoard, null, 100, () => {
-      if (token !== this.animToken) return;
+    const token = ++this.moveToken;
+    // Capture orientation so a mid-anim assert can prove we never mutated it.
+    const before = quatClone(this.quat);
+
+    if (mergePlan && mergePlan.combo > 0) {
+      window.setTimeout(() => {
+        if (token !== this.moveToken) return;
+        this.playMergeFx(mergePlan);
+      }, Math.floor(SLIDE_MS * 0.7));
+    }
+
+    this.tiles.animateSlides(fromBoard, slides, mergedBoard, null, SLIDE_MS, () => {
+      if (token !== this.moveToken) return;
+      // Orientation must be untouched by the swipe animation path.
+      this.quat = before;
+      this.applyRootRotation();
       this.tiles.sync(finalBoard, spawnIndex);
+      if (mergePlan) {
+        for (const ev of mergePlan.events) {
+          this.tiles.flashMerge(ev.index, ev.value, ev.tier);
+        }
+      }
       onDone();
     });
   }
 
-  /** Cancel in-flight tile animation (for rapid consecutive flicks). */
   cancelTileAnim(): void {
-    this.animToken++;
+    this.moveToken++;
+    this.tiles.cancelAnim();
   }
 
   private applyRootRotation(): void {
@@ -142,12 +163,10 @@ export class GameScene {
   }
 
   update(dt: number): void {
-    // Blend stick command into omega, then damp when released
     const [sx, sy, sz] = this.stickRates;
     const stickMag = Math.hypot(sx, sy, sz);
     if (stickMag > 1e-4) {
-      // Follow stick quickly for responsive spin
-      const blend = Math.min(1, dt * 18);
+      const blend = Math.min(1, dt * 10);
       this.omega[0] += (sx - this.omega[0]) * blend;
       this.omega[1] += (sy - this.omega[1]) * blend;
       this.omega[2] += (sz - this.omega[2]) * blend;
@@ -167,6 +186,7 @@ export class GameScene {
     }
 
     this.tiles.update(dt);
+    this.mergeFx.update(dt);
   }
 
   render(): void {

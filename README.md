@@ -14,9 +14,11 @@ The deploy workflow uses `actions/configure-pages` with `enablement: true`, but 
 
 ## Controls
 
-- **Left / right virtual joysticks**: spin the cube freely on all axes (with inertia; no 90° snap)
-- **Flick the cube** (or arrow keys / WASD): compress & merge along the nearest local axis through the live orientation
+- **Left / right virtual joysticks**: spin the cube (multi-touch; slower, controllable rates)
+- **Flick the cube** (or arrow keys / WASD): compress & merge; tiles show path trails, then the cube locks to the nearest 90°
+- Blocked flicks shake the numbered cubes
 - **Undo** / **New Game** in the bottom bar
+
 
 ## Develop
 

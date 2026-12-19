@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { SIZE, coordOf } from '../engine/grid';
 import type { Board } from '../engine/types';
+import { mergeTierForValue, type MergeTier } from '../engine/mergeFx';
 import { styleForValue, textColorForValue } from './colors';
 
 const TILE_SCALE = 0.68; // ~65–70% of cell
@@ -52,6 +53,16 @@ interface TileMesh {
   value: number;
   index: number;
   pop: number; // 0..1 spawn animation
+  basePos: THREE.Vector3;
+  /** Brief emissive flash after a merge lands (seconds remaining). */
+  flash: number;
+  flashPeak: number;
+  baseEmissive: number;
+}
+
+interface PathTrail {
+  line: THREE.Line;
+  life: number;
 }
 
 export class TileRenderer {
@@ -60,6 +71,10 @@ export class TileRenderer {
   private readonly tiles = new Map<string, TileMesh>();
   private readonly geo: THREE.BufferGeometry;
   private readonly textureCache = new Map<number, THREE.CanvasTexture>();
+  private readonly trails: PathTrail[] = [];
+  private shakeT = 0;
+  private shakeAxis: THREE.Vector3 = new THREE.Vector3(1, 0, 0);
+  private animToken = 0;
 
   constructor(cellSize: number) {
     this.cellSize = cellSize;
@@ -136,10 +151,21 @@ export class TileRenderer {
         const isSpawn = spawnIndex === i;
         mesh.scale.setScalar(isSpawn ? 0.01 : 1);
         this.group.add(mesh);
-        tile = { mesh, value, index: i, pop: isSpawn ? 0 : 1 };
+        tile = {
+          mesh,
+          value,
+          index: i,
+          pop: isSpawn ? 0 : 1,
+          basePos: pos.clone(),
+          flash: 0,
+          flashPeak: styleForValue(value).emissiveIntensity,
+          baseEmissive: styleForValue(value).emissiveIntensity,
+        };
         this.tiles.set(key, tile);
       } else {
-        tile.mesh.position.copy(this.cellWorldPos(i));
+        const pos = this.cellWorldPos(i);
+        tile.mesh.position.copy(pos);
+        tile.basePos.copy(pos);
       }
     }
 
@@ -154,7 +180,7 @@ export class TileRenderer {
 
   /**
    * Animate every tile from its pre-move cell to its post-merge cell while the cube is still.
-   * Merge partners both travel to the shared destination so the player can track the motion.
+   * Draws a path trail so the drift direction is easy to follow.
    */
   animateSlides(
     fromBoard: Board,
@@ -164,13 +190,18 @@ export class TileRenderer {
     durationMs: number,
     onDone: () => void,
   ): void {
+    const token = ++this.animToken;
     this.clearAll();
+    this.clearTrails();
     const animating: Array<{
       mesh: THREE.Mesh;
       from: THREE.Vector3;
       to: THREE.Vector3;
       moving: boolean;
-      mergePulse: boolean;
+      mergeTier: MergeTier | 0;
+      bounceAmp: number;
+      trail: THREE.Line | null;
+      ghosts: THREE.Mesh[];
     }> = [];
 
     const used = new Set<number>();
@@ -184,13 +215,44 @@ export class TileRenderer {
       mesh.position.copy(from);
       if (moving) mesh.scale.setScalar(1.06);
       this.group.add(mesh);
-      animating.push({
-        mesh,
-        from,
-        to,
-        moving,
-        mergePulse: s.mergedValue !== undefined,
-      });
+
+      const mergeTier = s.mergedValue !== undefined ? mergeTierForValue(s.mergedValue) : 0;
+      const bounceAmp = mergeBounceAmp(mergeTier);
+      const ghosts: THREE.Mesh[] = [];
+      if (moving) {
+        const trail = makeTrail(from, to, s.mergedValue !== undefined);
+        this.group.add(trail);
+        // Ghost steps along the path so drift direction is obvious on a phone
+        for (let g = 1; g <= 3; g++) {
+          const ghost = this.makeMesh(s.value);
+          ghost.position.lerpVectors(from, to, g / 4);
+          ghost.scale.setScalar(0.72);
+          setMeshOpacity(ghost, 0.22 + g * 0.08);
+          this.group.add(ghost);
+          ghosts.push(ghost);
+        }
+        animating.push({
+          mesh,
+          from,
+          to,
+          moving,
+          mergeTier,
+          bounceAmp,
+          trail,
+          ghosts,
+        });
+      } else {
+        animating.push({
+          mesh,
+          from,
+          to,
+          moving,
+          mergeTier,
+          bounceAmp,
+          trail: null,
+          ghosts,
+        });
+      }
     }
 
     for (let i = 0; i < fromBoard.length; i++) {
@@ -205,25 +267,45 @@ export class TileRenderer {
         from: pos.clone(),
         to: pos.clone(),
         moving: false,
-        mergePulse: false,
+        mergeTier: 0,
+        bounceAmp: 0,
+        trail: null,
+        ghosts: [],
       });
     }
 
     const start = performance.now();
     const step = (now: number) => {
+      if (token !== this.animToken) {
+        for (const a of animating) {
+          this.group.remove(a.mesh);
+          disposeMesh(a.mesh);
+          if (a.trail) {
+            this.group.remove(a.trail);
+            disposeLine(a.trail);
+          }
+          for (const g of a.ghosts) {
+            this.group.remove(g);
+            disposeMesh(g);
+          }
+        }
+        return;
+      }
       const t = Math.min(1, (now - start) / durationMs);
-      // Ease-in-out so travel is readable for most of the duration
       const e = easeInOutCubic(t);
       for (const a of animating) {
         a.mesh.position.lerpVectors(a.from, a.to, e);
         if (a.moving) {
-          // Slight lift during travel, settle at end
           const lift = 1.06 + 0.08 * Math.sin(Math.PI * e);
           a.mesh.scale.setScalar(lift);
+          if (a.trail) {
+            const mat = a.trail.material as THREE.LineBasicMaterial;
+            mat.opacity = 0.15 + 0.7 * (1 - t * 0.35);
+          }
         }
-        if (a.mergePulse && t > 0.72) {
+        if (a.mergeTier > 0 && t > 0.72) {
           const p = (t - 0.72) / 0.28;
-          a.mesh.scale.setScalar(1 + 0.18 * Math.sin(Math.PI * p));
+          a.mesh.scale.setScalar(1 + a.bounceAmp * Math.sin(Math.PI * p));
         }
       }
       if (t < 1) {
@@ -232,6 +314,14 @@ export class TileRenderer {
         for (const a of animating) {
           this.group.remove(a.mesh);
           disposeMesh(a.mesh);
+          if (a.trail) {
+            // Keep trails briefly so the path stays readable after landing
+            this.trails.push({ line: a.trail, life: 0.28 });
+          }
+          for (const g of a.ghosts) {
+            this.group.remove(g);
+            disposeMesh(g);
+          }
         }
         this.sync(toBoard, spawnIndex);
         onDone();
@@ -240,12 +330,63 @@ export class TileRenderer {
     requestAnimationFrame(step);
   }
 
+  /** Shake all tiles along a local axis when a compress is blocked. */
+  shakeBlocked(axis: 0 | 1 | 2, sign: 1 | -1): void {
+    this.shakeT = 1;
+    this.shakeAxis.set(axis === 0 ? sign : 0, axis === 1 ? sign : 0, axis === 2 ? sign : 0);
+  }
+
+  /** Brief emissive flash on a merged tile — intensity scales with tier. */
+  flashMerge(index: number, value: number, tier: MergeTier): void {
+    const tile = [...this.tiles.values()].find((t) => t.index === index && t.value === value);
+    if (!tile) return;
+    tile.flash = 0.18 + tier * 0.05;
+    tile.flashPeak = tile.baseEmissive * (1.6 + tier * 0.55);
+  }
+
+  cancelAnim(): void {
+    this.animToken++;
+  }
+
   update(dt: number): void {
     for (const tile of this.tiles.values()) {
       if (tile.pop < 1) {
         tile.pop = Math.min(1, tile.pop + dt * 4.5);
         const s = easeOutBack(tile.pop);
         tile.mesh.scale.setScalar(s);
+      }
+      if (tile.flash > 0) {
+        tile.flash = Math.max(0, tile.flash - dt);
+        const u = tile.flash > 0 ? Math.min(1, tile.flash / 0.2) : 0;
+        const intensity = tile.baseEmissive + (tile.flashPeak - tile.baseEmissive) * u;
+        setMeshEmissive(tile.mesh, intensity);
+        if (tile.flash === 0) setMeshEmissive(tile.mesh, tile.baseEmissive);
+      }
+    }
+
+    if (this.shakeT > 0) {
+      this.shakeT = Math.max(0, this.shakeT - dt * 4.2);
+      const amp = 0.12 * this.shakeT;
+      const wobble = Math.sin((1 - this.shakeT) * Math.PI * 8) * amp;
+      for (const tile of this.tiles.values()) {
+        tile.mesh.position.copy(tile.basePos).addScaledVector(this.shakeAxis, wobble);
+      }
+      if (this.shakeT === 0) {
+        for (const tile of this.tiles.values()) {
+          tile.mesh.position.copy(tile.basePos);
+        }
+      }
+    }
+
+    for (let i = this.trails.length - 1; i >= 0; i--) {
+      const tr = this.trails[i]!;
+      tr.life -= dt;
+      const mat = tr.line.material as THREE.LineBasicMaterial;
+      mat.opacity = Math.max(0, tr.life / 0.28) * 0.55;
+      if (tr.life <= 0) {
+        this.group.remove(tr.line);
+        disposeLine(tr.line);
+        this.trails.splice(i, 1);
       }
     }
   }
@@ -257,6 +398,69 @@ export class TileRenderer {
     }
     this.tiles.clear();
   }
+
+  private clearTrails(): void {
+    for (const tr of this.trails) {
+      this.group.remove(tr.line);
+      disposeLine(tr.line);
+    }
+    this.trails.length = 0;
+  }
+}
+
+function mergeBounceAmp(tier: MergeTier | 0): number {
+  if (tier <= 0) return 0;
+  if (tier === 1) return 0.14;
+  if (tier === 2) return 0.22;
+  if (tier === 3) return 0.32;
+  if (tier === 4) return 0.42;
+  return 0.55;
+}
+
+function setMeshEmissive(mesh: THREE.Mesh, intensity: number): void {
+  const mats = mesh.material;
+  if (Array.isArray(mats)) {
+    for (const m of mats) {
+      (m as THREE.MeshStandardMaterial).emissiveIntensity = intensity;
+    }
+  } else {
+    (mats as THREE.MeshStandardMaterial).emissiveIntensity = intensity;
+  }
+}
+
+function setMeshOpacity(mesh: THREE.Mesh, opacity: number): void {
+  const mats = mesh.material;
+  if (Array.isArray(mats)) {
+    for (const m of mats) {
+      const mat = m as THREE.MeshStandardMaterial;
+      mat.transparent = true;
+      mat.opacity = opacity;
+      mat.depthWrite = false;
+    }
+  } else {
+    const mat = mats as THREE.MeshStandardMaterial;
+    mat.transparent = true;
+    mat.opacity = opacity;
+    mat.depthWrite = false;
+  }
+}
+
+function makeTrail(from: THREE.Vector3, to: THREE.Vector3, merge: boolean): THREE.Line {
+  const geo = new THREE.BufferGeometry().setFromPoints([from, to]);
+  const mat = new THREE.LineBasicMaterial({
+    color: merge ? 0xfbbf24 : 0x5eead4,
+    transparent: true,
+    opacity: 0.85,
+    depthTest: false,
+  });
+  const line = new THREE.Line(geo, mat);
+  line.renderOrder = 10;
+  return line;
+}
+
+function disposeLine(line: THREE.Line): void {
+  line.geometry.dispose();
+  (line.material as THREE.Material).dispose();
 }
 
 function disposeMesh(mesh: THREE.Mesh): void {

@@ -7,6 +7,7 @@ import {
   quatFromDiscreteMatrix,
   screenToLocalAxis,
   screenVectorToLocalAxis,
+  snapQuatToNearest,
   snapToNearestOrientation,
 } from '../src/engine/rotation';
 import { IDENTITY_QUAT, integrateQuat, quatToMatrix } from '../src/engine/quat';
@@ -55,6 +56,18 @@ describe('rotation / free orientation', () => {
     let dist = 0;
     for (let i = 0; i < 9; i++) dist += (m[i]! - snapped[i]!) ** 2;
     expect(dist).toBeGreaterThan(0.05);
+  });
+
+  it('snaps a free quaternion to a discrete cube orientation', () => {
+    let q = IDENTITY_QUAT;
+    q = integrateQuat(q, [0.4, 0.7, -0.2], 0.2);
+    const snapped = snapQuatToNearest(q);
+    const m = quatToMatrix(snapped);
+    // Discrete matrices have a single ±1 per row/column
+    for (let r = 0; r < 3; r++) {
+      const row = [m[r * 3]!, m[r * 3 + 1]!, m[r * 3 + 2]!].map((v) => Math.abs(Math.round(v)));
+      expect(row.reduce((a, b) => a + b, 0)).toBe(1);
+    }
   });
 
   it('legacy discrete matrix converts to quaternion', () => {

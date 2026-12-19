@@ -2,19 +2,17 @@ import './styles.css';
 import {
   UndoStack,
   applyCompress,
-  applyScreenCompress,
   createNewGame,
   keepPlaying,
   setOrientation,
 } from './engine/game';
-import {
-  flickImpulseAxis,
-  screenVectorToLocalAxis,
-} from './engine/rotation';
-import type { GameState, ScreenDir } from './engine/types';
+import { screenToLocalAxis, screenVectorToLocalAxis } from './engine/rotation';
+import { mergeTargetsFromSlides, planMergeFx } from './engine/mergeFx';
+import type { GameState, ScreenDir, SignedAxis } from './engine/types';
 import { GameScene } from './render/scene';
 import { VirtualJoystick, combineStickRates } from './input/joysticks';
-import { FlickController, bindKeyboard } from './input/flick';
+import { FlickTracker, bindKeyboard } from './input/flick';
+import { hitRect, MultiTouchRouter, type InputTarget } from './input/touch';
 import { loadBest, loadGame, saveGame } from './ui/storage';
 
 const app = document.querySelector<HTMLElement>('#app')!;
@@ -34,11 +32,11 @@ const loseNewBtn = document.querySelector<HTMLButtonElement>('#btn-lose-new')!;
 const scene = new GameScene(canvasRoot);
 const leftStick = new VirtualJoystick('left', stickLeftHost);
 const rightStick = new VirtualJoystick('right', stickRightHost);
+const flicks = new FlickTracker();
 const undo = new UndoStack(1);
 
 let state: GameState = loadGame() ?? createNewGame(loadBest());
-/** Soft lock only to avoid overlapping board mutations mid-apply; joysticks never block. */
-let compressing = false;
+let moving = false;
 
 function refreshHud(): void {
   scoreEl.textContent = String(state.score);
@@ -60,7 +58,6 @@ function refreshOverlays(): void {
 }
 
 function persist(): void {
-  // Keep free quaternion from the live scene
   state = setOrientation(state, scene.getOrientation());
   saveGame(state);
 }
@@ -72,68 +69,80 @@ function syncVisual(spawnIndex?: number | null): void {
   refreshOverlays();
 }
 
-function bumpBlocked(): void {
+function bumpBlocked(axis: SignedAxis): void {
+  scene.shakeBlocked(axis);
   app.classList.remove('shake');
   void app.offsetWidth;
   app.classList.add('shake');
-  window.setTimeout(() => app.classList.remove('shake'), 240);
+  window.setTimeout(() => app.classList.remove('shake'), 280);
 }
 
-function runCompress(
-  apply: () => ReturnType<typeof applyCompress>,
-  impulse?: { axis: [number, number, number]; strength: number },
-): void {
+function runCompress(axis: SignedAxis): void {
   if (state.over) return;
   if (state.won && !state.keepPlaying) return;
 
-  // Sync live orientation into state before projecting / saving
-  state = setOrientation(state, scene.getOrientation());
+  // Capture free orientation from sticks — swipe must never mutate it.
+  const stickOrientation = scene.getOrientation();
+  state = setOrientation(state, stickOrientation);
 
   const prev = state;
-  const out = apply();
+  const out = applyCompress(state, axis);
   if (!out.ok) {
-    bumpBlocked();
+    bumpBlocked(axis);
     return;
   }
 
   undo.push(prev);
-  if (impulse) {
-    scene.addFlickImpulse(impulse.axis, impulse.strength);
-  }
 
   const fromBoard = prev.board;
   const mergedBoard = out.move?.board ?? out.state.board;
   const finalBoard = out.state.board;
   const slides = out.move?.slides ?? [];
   const spawnIndex = out.spawn?.index ?? null;
+  const merges = out.move?.merges ?? [];
 
-  // Apply logical state immediately so rapid flicks chain correctly
+  // Interrupt prior tile slide so rapid swipes stay silky; merge VFX keeps playing.
+  if (moving) scene.cancelTileAnim();
+
   state = out.state;
-  compressing = true;
+  // Keep the exact free quat the sticks left — no post-swipe snap.
+  state = setOrientation(state, stickOrientation);
+  scene.setOrientation(stickOrientation);
+  moving = true;
   refreshHud();
 
-  scene.cancelTileAnim();
-  scene.animateCompress(fromBoard, slides, mergedBoard, finalBoard, spawnIndex, () => {
-    compressing = false;
-    persist();
-    refreshHud();
-    refreshOverlays();
-  });
-  void compressing;
+  const plan = planMergeFx(merges, mergeTargetsFromSlides(slides));
+
+  scene.animateCompress(
+    fromBoard,
+    slides,
+    mergedBoard,
+    finalBoard,
+    spawnIndex,
+    () => {
+      // Re-assert orientation unchanged after the tile animation finishes.
+      state = setOrientation(state, stickOrientation);
+      scene.setOrientation(stickOrientation);
+      moving = false;
+      persist();
+      refreshHud();
+      refreshOverlays();
+    },
+    plan.combo > 0 ? plan : null,
+  );
 }
 
-function onFlick(dx: number, dy: number, speed: number): void {
+function onFlick(dx: number, dy: number): void {
   state = setOrientation(state, scene.getOrientation());
-  // Screen vector with Y flipped to world-up for axis projection
   const axis = screenVectorToLocalAxis(state.orientation, [dx, -dy, 0]);
-  const impulse = flickImpulseAxis(dx, dy);
-  const strength = Math.min(2.8, 0.55 + speed * 18);
-
-  runCompress(() => applyCompress(state, axis), impulse ? { axis: impulse, strength } : undefined);
+  runCompress(axis);
 }
 
 function onKeyboard(dir: ScreenDir): void {
-  runCompress(() => applyScreenCompress(state, dir));
+  if (moving) return;
+  state = setOrientation(state, scene.getOrientation());
+  const axis = screenToLocalAxis(state.orientation, dir);
+  runCompress(axis);
 }
 
 function doUndo(): void {
@@ -142,7 +151,7 @@ function doUndo(): void {
   const prev = undo.pop();
   if (!prev) return;
   state = prev;
-  compressing = false;
+  moving = false;
   syncVisual();
   persist();
 }
@@ -152,12 +161,40 @@ function doNewGame(): void {
   undo.clear();
   scene.cancelTileAnim();
   state = createNewGame(best);
-  compressing = false;
+  moving = false;
   syncVisual();
   persist();
 }
 
-new FlickController(canvasRoot, { onFlick });
+function hitTest(x: number, y: number): InputTarget {
+  if (hitRect(x, y, stickLeftHost, 10)) return 'left';
+  if (hitRect(x, y, stickRightHost, 10)) return 'right';
+  if (hitRect(x, y, canvasRoot, 0)) return 'cube';
+  return 'other';
+}
+
+new MultiTouchRouter({
+  hitTest,
+  onDown: (id, x, y, target) => {
+    if (target === 'left') leftStick.begin(id, x, y);
+    else if (target === 'right') rightStick.begin(id, x, y);
+    else if (target === 'cube') flicks.down(id, x, y);
+  },
+  onMove: (id, x, y, target) => {
+    if (target === 'left') leftStick.move(id, x, y);
+    else if (target === 'right') rightStick.move(id, x, y);
+    else if (target === 'cube') flicks.move(id, x, y);
+  },
+  onUp: (id, x, y, target) => {
+    if (target === 'left') leftStick.end(id);
+    else if (target === 'right') rightStick.end(id);
+    else if (target === 'cube') {
+      const flick = flicks.up(id, x, y);
+      if (flick) onFlick(flick.dx, flick.dy);
+    }
+  },
+});
+
 bindKeyboard(onKeyboard);
 
 undoBtn.addEventListener('click', doUndo);
@@ -178,14 +215,6 @@ function onResize(): void {
 window.addEventListener('resize', onResize);
 window.addEventListener('orientationchange', onResize);
 
-document.addEventListener(
-  'touchmove',
-  (e) => {
-    e.preventDefault();
-  },
-  { passive: false },
-);
-
 syncVisual();
 onResize();
 
@@ -200,7 +229,6 @@ function frame(now: number): void {
   scene.update(dt);
   scene.render();
 
-  // Periodically persist free orientation while spinning
   persistClock += dt;
   if (persistClock > 1.2) {
     persistClock = 0;
