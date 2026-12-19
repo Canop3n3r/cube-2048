@@ -12,6 +12,7 @@
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
+  --controls-h: 148px;
   --font-display: "Space Grotesk", "Avenir Next", "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", "SF Mono", ui-monospace, monospace;
 }
@@ -50,12 +51,17 @@ body {
   padding-bottom: var(--safe-bottom);
   padding-left: var(--safe-left);
   padding-right: var(--safe-right);
+  display: flex;
+  flex-direction: column;
 }
 
 #canvas-root {
-  position: absolute;
-  inset: 0;
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
   z-index: 0;
+  touch-action: none;
 }
 
 #canvas-root canvas {
@@ -63,6 +69,7 @@ body {
   width: 100% !important;
   height: 100% !important;
   outline: none;
+  touch-action: none;
 }
 
 .hud {
@@ -121,14 +128,67 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-.hud-actions {
-  position: absolute;
-  bottom: calc(16px + var(--safe-bottom));
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 2;
+.controls-bar {
+  flex: 0 0 auto;
+  height: calc(var(--controls-h) + var(--safe-bottom));
+  padding: 8px 12px calc(10px + var(--safe-bottom));
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  z-index: 3;
+  pointer-events: auto;
+  background: linear-gradient(180deg, transparent 0%, rgba(8, 10, 16, 0.55) 35%, rgba(8, 10, 16, 0.82) 100%);
+}
+
+.joystick-wrap {
+  width: 108px;
+  height: 108px;
+  max-width: 28vw;
+  max-height: 28vw;
+  justify-self: center;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.joystick-wrap:first-child {
+  justify-self: start;
+}
+
+.joystick-wrap:last-child {
+  justify-self: end;
+}
+
+.joystick-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+
+.controls-mid {
   display: flex;
-  gap: 10px;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.hint {
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.7rem;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+  opacity: 0.9;
+  white-space: nowrap;
+}
+
+.hud-actions {
+  display: flex;
+  gap: 8px;
   pointer-events: auto;
 }
 
@@ -138,14 +198,15 @@ button.btn {
   background: var(--btn);
   color: var(--text);
   font-family: var(--font-display);
-  font-size: 0.9rem;
+  font-size: 0.85rem;
   font-weight: 600;
-  padding: 10px 16px;
+  padding: 9px 14px;
   border-radius: 12px;
   backdrop-filter: blur(10px);
   cursor: pointer;
   pointer-events: auto;
   transition: background 0.15s ease, opacity 0.15s ease;
+  touch-action: manipulation;
 }
 
 button.btn:hover {
@@ -159,20 +220,6 @@ button.btn:disabled {
 
 button.btn:active:not(:disabled) {
   transform: scale(0.97);
-}
-
-.hint {
-  position: absolute;
-  bottom: calc(72px + var(--safe-bottom));
-  left: 0;
-  right: 0;
-  text-align: center;
-  z-index: 2;
-  color: var(--muted);
-  font-size: 0.75rem;
-  letter-spacing: 0.02em;
-  pointer-events: none;
-  opacity: 0.85;
 }
 
 .overlay {
@@ -224,7 +271,7 @@ button.btn:active:not(:disabled) {
 }
 
 .shake #canvas-root {
-  animation: bump 0.28s ease;
+  animation: bump 0.22s ease;
 }
 
 @keyframes bump {
@@ -233,18 +280,27 @@ button.btn:active:not(:disabled) {
     transform: translateX(0);
   }
   25% {
-    transform: translateX(-5px);
+    transform: translateX(-4px);
   }
   75% {
-    transform: translateX(5px);
+    transform: translateX(4px);
   }
 }
 
 @media (min-width: 720px) {
+  :root {
+    --controls-h: 160px;
+  }
   .hud-brand {
     font-size: 1.25rem;
   }
   .stat {
     min-width: 80px;
+  }
+  .joystick-wrap {
+    width: 124px;
+    height: 124px;
+    max-width: none;
+    max-height: none;
   }
 }

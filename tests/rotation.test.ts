@@ -4,56 +4,71 @@ import {
   allOrientations,
   getAllOrientations,
   orientationsEqual,
+  quatFromDiscreteMatrix,
   screenToLocalAxis,
+  screenVectorToLocalAxis,
   snapToNearestOrientation,
-  tumbleOrientation,
 } from '../src/engine/rotation';
+import { IDENTITY_QUAT, integrateQuat, quatToMatrix } from '../src/engine/quat';
 
-describe('rotation group', () => {
-  it('has exactly 24 orientations', () => {
+describe('rotation / free orientation', () => {
+  it('has exactly 24 discrete cube-group orientations', () => {
     expect(allOrientations()).toHaveLength(24);
     expect(getAllOrientations()).toHaveLength(24);
   });
 
-  it('identity maps swipe right to +X', () => {
+  it('identity maps cardinal swipes to world axes', () => {
     expect(screenToLocalAxis(IDENTITY, 'right')).toEqual({ axis: 0, sign: 1 });
     expect(screenToLocalAxis(IDENTITY, 'left')).toEqual({ axis: 0, sign: -1 });
     expect(screenToLocalAxis(IDENTITY, 'up')).toEqual({ axis: 1, sign: 1 });
     expect(screenToLocalAxis(IDENTITY, 'down')).toEqual({ axis: 1, sign: -1 });
   });
 
-  it('tumble right then left returns to identity', () => {
-    const a = tumbleOrientation(IDENTITY, 'right');
-    const b = tumbleOrientation(a, 'left');
-    expect(orientationsEqual(b, IDENTITY)).toBe(true);
+  it('projects arbitrary screen vectors through free quaternion', () => {
+    // Identity: flick right → +X
+    expect(screenVectorToLocalAxis(IDENTITY_QUAT, [40, 0, 0])).toEqual({
+      axis: 0,
+      sign: 1,
+    });
+    // Flick up in screen space (negative screen Y → world +Y)
+    expect(screenVectorToLocalAxis(IDENTITY_QUAT, [0, 40, 0])).toEqual({
+      axis: 1,
+      sign: 1,
+    });
   });
 
-  it('tumble up then down returns to identity', () => {
-    const a = tumbleOrientation(IDENTITY, 'up');
-    const b = tumbleOrientation(a, 'down');
-    expect(orientationsEqual(b, IDENTITY)).toBe(true);
-  });
-
-  it('four tumbles about same axis return to identity', () => {
-    let o = IDENTITY;
-    for (let i = 0; i < 4; i++) o = tumbleOrientation(o, 'right');
-    expect(orientationsEqual(o, IDENTITY)).toBe(true);
-  });
-
-  it('after tumble right, screen right maps to a depth (Z) axis', () => {
-    // After right tumble (+90° Y), depth becomes reachable via left/right swipes.
-    const o = tumbleOrientation(IDENTITY, 'right');
-    const local = screenToLocalAxis(o, 'right');
+  it('maps screen flick through a tilted quaternion (no snap)', () => {
+    // Rotate 90° about Y: local Z becomes reachable via screen X
+    let q = IDENTITY_QUAT;
+    q = integrateQuat(q, [0, Math.PI / 2, 0], 1);
+    const local = screenVectorToLocalAxis(q, [50, 0, 0]);
     expect(local.axis).toBe(2);
   });
 
-  it('snap picks nearest of 24', () => {
-    const noisy = IDENTITY.map((v, i) => (i === 0 ? 0.9 : v * 0.95));
-    const snapped = snapToNearestOrientation(noisy);
-    expect(orientationsEqual(snapped, IDENTITY)).toBe(true);
+  it('integration does not snap to discrete 90° faces', () => {
+    let q = IDENTITY_QUAT;
+    q = integrateQuat(q, [0.4, 0.7, -0.2], 0.35);
+    const m = quatToMatrix(q);
+    // Not a discrete cube-group matrix (entries not all near 0/±1 with exactly one ±1 per row)
+    const snapped = snapToNearestOrientation(m);
+    // Frobenius distance to nearest discrete should be > 0 (we're between faces)
+    let dist = 0;
+    for (let i = 0; i < 9; i++) dist += (m[i]! - snapped[i]!) ** 2;
+    expect(dist).toBeGreaterThan(0.05);
   });
 
-  it('all orientations are unique and proper', () => {
+  it('legacy discrete matrix converts to quaternion', () => {
+    const q = quatFromDiscreteMatrix([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+    expect(orientationsEqual(q, IDENTITY)).toBe(true);
+  });
+
+  it('snap helper still finds nearest of 24 (unused by gameplay)', () => {
+    const noisy = [0.9, 0, 0, 0, 0.95, 0, 0, 0, 1];
+    const snapped = snapToNearestOrientation(noisy);
+    expect(snapped.join(',')).toBe('1,0,0,0,1,0,0,0,1');
+  });
+
+  it('all discrete orientations are unique', () => {
     const all = getAllOrientations();
     const keys = new Set(all.map((m) => m.join(',')));
     expect(keys.size).toBe(24);

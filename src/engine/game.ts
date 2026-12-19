@@ -5,14 +5,13 @@ import type {
   Orientation,
   ScreenDir,
   SerializedGame,
+  SerializedGameV1,
+  SignedAxis,
 } from './types';
 import { CELL_COUNT, cloneBoard, emptyBoard, emptyCells, maxTile } from './grid';
 import { hasAnyMove, slideBoard } from './merge';
-import {
-  IDENTITY,
-  screenToLocalAxis,
-  tumbleOrientation,
-} from './rotation';
+import { IDENTITY, quatFromDiscreteMatrix, screenToLocalAxis } from './rotation';
+import { quatClone } from './quat';
 
 export type Rng = () => number;
 
@@ -40,7 +39,7 @@ export function createNewGame(best = 0, rng: Rng = defaultRng): GameState {
     board,
     score: 0,
     best,
-    orientation: IDENTITY,
+    orientation: quatClone(IDENTITY),
     won: false,
     keepPlaying: false,
     over: false,
@@ -52,47 +51,44 @@ export function cloneState(state: GameState): GameState {
     board: cloneBoard(state.board),
     score: state.score,
     best: state.best,
-    orientation: state.orientation.slice() as unknown as Orientation,
+    orientation: quatClone(state.orientation),
     won: state.won,
     keepPlaying: state.keepPlaying,
     over: state.over,
   };
 }
 
-export interface SwipeOutcome {
-  /** False if the swipe was blocked (no move). */
+export interface CompressOutcome {
+  /** False if blocked (no tile moved). */
   ok: boolean;
   state: GameState;
   move?: MoveResult;
   spawn?: SpawnResult | null;
-  screenDir: ScreenDir;
+  axis: SignedAxis;
 }
 
 /**
- * Apply a screen-space swipe: map to local axis, slide/merge, tumble orientation, spawn.
- * If nothing moved: return ok=false without changing orientation or spawning.
+ * Compress/merge along a local signed axis. Does NOT change orientation —
+ * free quaternion spin is owned by the renderer / input layer.
  */
-export function applySwipe(
+export function applyCompress(
   state: GameState,
-  dir: ScreenDir,
+  axis: SignedAxis,
   rng: Rng = defaultRng,
-): SwipeOutcome {
+): CompressOutcome {
   if (state.over) {
-    return { ok: false, state, screenDir: dir };
+    return { ok: false, state, axis };
   }
 
-  const local = screenToLocalAxis(state.orientation, dir);
-  const move = slideBoard(state.board, local);
-
+  const move = slideBoard(state.board, axis);
   if (!move.moved) {
-    return { ok: false, state, move, screenDir: dir };
+    return { ok: false, state, move, axis };
   }
 
   const next = cloneState(state);
   next.board = move.board;
   next.score += move.score;
   if (next.score > next.best) next.best = next.score;
-  next.orientation = tumbleOrientation(state.orientation, dir);
 
   if (maxTile(next.board) >= 2048) {
     next.won = true;
@@ -101,12 +97,25 @@ export function applySwipe(
   const spawn = spawnTile(next.board, rng);
   next.over = !hasAnyMove(next.board);
 
-  return { ok: true, state: next, move, spawn, screenDir: dir };
+  return { ok: true, state: next, move, spawn, axis };
 }
+
+/** Keyboard / cardinal compress through current free orientation. */
+export function applyScreenCompress(
+  state: GameState,
+  dir: ScreenDir,
+  rng: Rng = defaultRng,
+): CompressOutcome {
+  const axis = screenToLocalAxis(state.orientation, dir);
+  return applyCompress(state, axis, rng);
+}
+
+/** @deprecated alias kept for older call sites during migration */
+export const applySwipe = applyScreenCompress;
 
 export function setOrientation(state: GameState, orientation: Orientation): GameState {
   const next = cloneState(state);
-  next.orientation = orientation;
+  next.orientation = quatClone(orientation);
   return next;
 }
 
@@ -118,11 +127,11 @@ export function keepPlaying(state: GameState): GameState {
 
 export function serialize(state: GameState): SerializedGame {
   return {
-    version: 1,
+    version: 2,
     board: cloneBoard(state.board),
     score: state.score,
     best: state.best,
-    orientation: state.orientation.slice() as unknown as Orientation,
+    orientation: quatClone(state.orientation),
     won: state.won,
     keepPlaying: state.keepPlaying,
   };
@@ -130,25 +139,47 @@ export function serialize(state: GameState): SerializedGame {
 
 export function deserialize(data: unknown, fallbackBest = 0): GameState | null {
   if (!data || typeof data !== 'object') return null;
-  const d = data as Partial<SerializedGame>;
-  if (d.version !== 1) return null;
-  if (!Array.isArray(d.board) || d.board.length !== CELL_COUNT) return null;
-  if (typeof d.score !== 'number' || typeof d.best !== 'number') return null;
-  if (!Array.isArray(d.orientation) || d.orientation.length !== 9) return null;
+  const raw = data as Record<string, unknown>;
+  const version = raw.version;
 
-  const board = d.board.map((v) => (typeof v === 'number' ? v : 0));
-  const orientation = d.orientation.map((v) => Math.round(Number(v) || 0)) as unknown as Orientation;
+  if (version === 2) {
+    const d = raw as unknown as SerializedGame;
+    if (!Array.isArray(d.board) || d.board.length !== CELL_COUNT) return null;
+    if (typeof d.score !== 'number' || typeof d.best !== 'number') return null;
+    if (!Array.isArray(d.orientation) || d.orientation.length !== 4) return null;
+    const board = d.board.map((v: number) => (typeof v === 'number' ? v : 0));
+    const orientation = d.orientation.map((v: number) => Number(v) || 0) as Orientation;
+    return {
+      board,
+      score: d.score,
+      best: Math.max(d.best, fallbackBest),
+      orientation,
+      won: Boolean(d.won),
+      keepPlaying: Boolean(d.keepPlaying),
+      over: !hasAnyMove(board),
+    };
+  }
 
-  const state: GameState = {
-    board,
-    score: d.score,
-    best: Math.max(d.best, fallbackBest),
-    orientation,
-    won: Boolean(d.won),
-    keepPlaying: Boolean(d.keepPlaying),
-    over: !hasAnyMove(board),
-  };
-  return state;
+  // Migrate legacy discrete-matrix saves
+  if (version === 1) {
+    const d = raw as unknown as SerializedGameV1;
+    if (!Array.isArray(d.board) || d.board.length !== CELL_COUNT) return null;
+    if (typeof d.score !== 'number' || typeof d.best !== 'number') return null;
+    if (!Array.isArray(d.orientation) || d.orientation.length !== 9) return null;
+    const board = d.board.map((v: number) => (typeof v === 'number' ? v : 0));
+    const orientation = quatFromDiscreteMatrix(d.orientation);
+    return {
+      board,
+      score: d.score,
+      best: Math.max(d.best, fallbackBest),
+      orientation,
+      won: Boolean(d.won),
+      keepPlaying: Boolean(d.keepPlaying),
+      over: !hasAnyMove(board),
+    };
+  }
+
+  return null;
 }
 
 /** Undo stack helper — stores full snapshots. */

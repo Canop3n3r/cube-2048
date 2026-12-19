@@ -14,9 +14,9 @@ The deploy workflow uses `actions/configure-pages` with `enablement: true`, but 
 
 ## Controls
 
-- **Swipe** (or arrow keys / WASD): slide & merge tiles, then roll the cube 90°
-- **Hold & drag**: free-orbit peek; snaps to nearest 90° on release
-- **Undo** / **New Game** in the HUD
+- **Left / right virtual joysticks**: spin the cube freely on all axes (with inertia; no 90° snap)
+- **Flick the cube** (or arrow keys / WASD): compress & merge along the nearest local axis through the live orientation
+- **Undo** / **New Game** in the bottom bar
 
 ## Develop
 

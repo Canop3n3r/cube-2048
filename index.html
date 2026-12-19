@@ -40,11 +40,16 @@
         </div>
       </header>
 
-      <p class="hint">Swipe to move · Hold &amp; drag to peek</p>
-
-      <div class="hud-actions">
-        <button type="button" class="btn" id="btn-undo" disabled>Undo</button>
-        <button type="button" class="btn" id="btn-new">New Game</button>
+      <div class="controls-bar">
+        <div class="joystick-wrap" id="stick-left"></div>
+        <div class="controls-mid">
+          <p class="hint">Sticks spin · Flick cube to merge</p>
+          <div class="hud-actions">
+            <button type="button" class="btn" id="btn-undo" disabled>Undo</button>
+            <button type="button" class="btn" id="btn-new">New Game</button>
+          </div>
+        </div>
+        <div class="joystick-wrap" id="stick-right"></div>
       </div>
 
       <div class="overlay" id="overlay-win" role="dialog" aria-modal="true" aria-labelledby="win-title">

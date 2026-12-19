@@ -1,3 +1,5 @@
+import type { Quat } from './quat';
+
 /** Cell coordinates on the 4×4×4 grid. */
 export type Coord = { x: number; y: number; z: number };
 
@@ -7,19 +9,14 @@ export type Axis = 0 | 1 | 2;
 /** Signed axis for slide direction in local cube space. */
 export type SignedAxis = { axis: Axis; sign: 1 | -1 };
 
-/** Screen swipe direction (camera space). */
+/** Screen swipe / keyboard direction (camera space). */
 export type ScreenDir = 'left' | 'right' | 'up' | 'down';
 
 /**
- * Orientation as a 3×3 proper rotation matrix (row-major) with entries in
- * {-1, 0, 1}. Maps local coordinates → world coordinates.
- * Columns are images of local +X, +Y, +Z basis vectors.
+ * Continuous orientation as unit quaternion [x, y, z, w].
+ * Maps local coordinates → world coordinates (same convention as prior matrix).
  */
-export type Orientation = readonly [
-  number, number, number,
-  number, number, number,
-  number, number, number,
-];
+export type Orientation = Quat;
 
 /** Flat 64-length board; index = x + y*4 + z*16. */
 export type Board = number[];
@@ -55,11 +52,23 @@ export interface TileSlide {
 }
 
 export interface SerializedGame {
+  version: 2;
+  board: Board;
+  score: number;
+  best: number;
+  /** Unit quaternion [x,y,z,w]. */
+  orientation: Orientation;
+  won: boolean;
+  keepPlaying: boolean;
+}
+
+/** Legacy v1 discrete matrix save format. */
+export interface SerializedGameV1 {
   version: 1;
   board: Board;
   score: number;
   best: number;
-  orientation: Orientation;
+  orientation: number[];
   won: boolean;
   keepPlaying: boolean;
 }
