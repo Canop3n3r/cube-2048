@@ -21,6 +21,7 @@ import {
 } from './input/keyboard';
 import { hitRect, MultiTouchRouter, type InputTarget } from './input/touch';
 import { loadBest, loadGame, saveGame } from './ui/storage';
+import { SfxEngine } from './audio/sfx';
 
 const app = document.querySelector<HTMLElement>('#app')!;
 const canvasRoot = document.querySelector<HTMLElement>('#canvas-root')!;
@@ -31,6 +32,7 @@ const bestEl = document.querySelector<HTMLElement>('#best')!;
 const hintEl = document.querySelector<HTMLElement>('#control-hint')!;
 const undoBtn = document.querySelector<HTMLButtonElement>('#btn-undo')!;
 const newBtn = document.querySelector<HTMLButtonElement>('#btn-new')!;
+const soundBtn = document.querySelector<HTMLButtonElement>('#btn-sound')!;
 const winOverlay = document.querySelector<HTMLElement>('#overlay-win')!;
 const loseOverlay = document.querySelector<HTMLElement>('#overlay-lose')!;
 const keepBtn = document.querySelector<HTMLButtonElement>('#btn-keep')!;
@@ -42,6 +44,7 @@ const leftStick = new VirtualJoystick('left', stickLeftHost);
 const rightStick = new VirtualJoystick('right', stickRightHost);
 const keySpin = new KeyboardSpin();
 const flicks = new FlickTracker();
+const sfx = new SfxEngine();
 const undo = new UndoStack(1);
 
 let state: GameState = loadGame() ?? createNewGame(loadBest());
@@ -51,6 +54,16 @@ function refreshHud(): void {
   scoreEl.textContent = String(state.score);
   bestEl.textContent = String(state.best);
   undoBtn.disabled = !undo.canUndo;
+}
+
+function refreshSoundBtn(): void {
+  const muted = sfx.isMuted;
+  soundBtn.setAttribute('aria-pressed', muted ? 'true' : 'false');
+  soundBtn.title = muted ? 'Unmute sound' : 'Mute sound';
+  soundBtn.setAttribute('aria-label', muted ? 'Sound off' : 'Sound on');
+  // Compact labels so the row stays single-line on phones.
+  soundBtn.textContent = muted ? 'Muted' : 'Sound';
+  soundBtn.classList.toggle('muted', muted);
 }
 
 function refreshOverlays(): void {
@@ -67,6 +80,7 @@ function refreshOverlays(): void {
 }
 
 function persist(): void {
+  // Always read the *live* scene quat — never write a stale capture back.
   state = setOrientation(state, scene.getOrientation());
   saveGame(state);
 }
@@ -78,7 +92,12 @@ function syncVisual(spawnIndex?: number | null): void {
   refreshOverlays();
 }
 
+function unlockAudio(): void {
+  sfx.unlock();
+}
+
 function bumpBlocked(axis: SignedAxis): void {
+  sfx.playBlocked();
   scene.shakeBlocked(axis);
   app.classList.remove('shake');
   void app.offsetWidth;
@@ -90,9 +109,9 @@ function runCompress(axis: SignedAxis): void {
   if (state.over) return;
   if (state.won && !state.keepPlaying) return;
 
-  // Capture free orientation from sticks — swipe must never mutate it.
-  const stickOrientation = scene.getOrientation();
-  state = setOrientation(state, stickOrientation);
+  // Snapshot orientation only for axis mapping / engine state — never push it
+  // back onto the live spinning scene (that caused the merge-while-spin lurch).
+  state = setOrientation(state, scene.getOrientation());
 
   const prev = state;
   const out = applyCompress(state, axis);
@@ -114,13 +133,17 @@ function runCompress(axis: SignedAxis): void {
   if (moving) scene.cancelTileAnim();
 
   state = out.state;
-  // Keep the exact free quat the sticks left — no post-swipe snap.
-  state = setOrientation(state, stickOrientation);
-  scene.setOrientation(stickOrientation);
+  // Keep logical orientation current, but leave scene quat/omega alone.
+  state = setOrientation(state, scene.getOrientation());
   moving = true;
   refreshHud();
 
   const plan = planMergeFx(merges, mergeTargetsFromSlides(slides));
+  sfx.playSlide();
+  if (plan.combo > 0) {
+    // Lead with the biggest merge; combo shimmer rides along.
+    sfx.playMerge(plan.maxMerged, plan.combo);
+  }
 
   scene.animateCompress(
     fromBoard,
@@ -129,9 +152,6 @@ function runCompress(axis: SignedAxis): void {
     finalBoard,
     spawnIndex,
     () => {
-      // Re-assert orientation unchanged after the tile animation finishes.
-      state = setOrientation(state, stickOrientation);
-      scene.setOrientation(stickOrientation);
       moving = false;
       persist();
       refreshHud();
@@ -142,12 +162,14 @@ function runCompress(axis: SignedAxis): void {
 }
 
 function onFlick(dx: number, dy: number): void {
+  unlockAudio();
   state = setOrientation(state, scene.getOrientation());
   const axis = screenVectorToLocalAxis(state.orientation, [dx, -dy, 0]);
   runCompress(axis);
 }
 
 function onArrowCompress(dir: ScreenDir): void {
+  unlockAudio();
   // Allow holding WASD/QE spin while tapping arrows (same interrupt path as flicks).
   state = setOrientation(state, scene.getOrientation());
   const axis = screenToLocalAxis(state.orientation, dir);
@@ -160,6 +182,7 @@ function refreshControlHint(forceDesktop = false): void {
 }
 
 function doUndo(): void {
+  unlockAudio();
   if (!undo.canUndo) return;
   scene.cancelTileAnim();
   const prev = undo.pop();
@@ -171,6 +194,7 @@ function doUndo(): void {
 }
 
 function doNewGame(): void {
+  unlockAudio();
   const best = Math.max(state.best, loadBest());
   undo.clear();
   scene.cancelTileAnim();
@@ -190,6 +214,7 @@ function hitTest(x: number, y: number): InputTarget {
 new MultiTouchRouter({
   hitTest,
   onDown: (id, x, y, target) => {
+    unlockAudio();
     if (target === 'left') leftStick.begin(id, x, y);
     else if (target === 'right') rightStick.begin(id, x, y);
     else if (target === 'cube') flicks.down(id, x, y);
@@ -212,10 +237,12 @@ new MultiTouchRouter({
 keySpin.bind();
 bindArrowKeys(onArrowCompress);
 refreshControlHint();
-// First keyboard use on a touch laptop → switch to the desktop hint.
+refreshSoundBtn();
+
 window.addEventListener(
   'keydown',
   (e) => {
+    unlockAudio();
     if (e.key.startsWith('Arrow') || 'wasdqeWASDQE'.includes(e.key)) {
       refreshControlHint(true);
     }
@@ -224,9 +251,16 @@ window.addEventListener(
 );
 window.matchMedia('(pointer: coarse)').addEventListener('change', () => refreshControlHint());
 
+soundBtn.addEventListener('click', () => {
+  unlockAudio();
+  sfx.toggleMuted();
+  refreshSoundBtn();
+});
+
 undoBtn.addEventListener('click', doUndo);
 newBtn.addEventListener('click', doNewGame);
 keepBtn.addEventListener('click', () => {
+  unlockAudio();
   state = keepPlaying(state);
   persist();
   refreshOverlays();
@@ -259,8 +293,7 @@ function frame(now: number): void {
   persistClock += dt;
   if (persistClock > 1.2) {
     persistClock = 0;
-    state = setOrientation(state, scene.getOrientation());
-    saveGame(state);
+    persist();
   }
 
   requestAnimationFrame(frame);

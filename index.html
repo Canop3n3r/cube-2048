@@ -28,15 +28,27 @@
 
       <header class="hud">
         <div class="hud-brand">CUBE <span>2048</span></div>
-        <div class="hud-scores">
-          <div class="stat">
-            <span class="label">Score</span>
-            <span class="value" id="score">0</span>
+        <div class="hud-right">
+          <div class="hud-scores">
+            <div class="stat">
+              <span class="label">Score</span>
+              <span class="value" id="score">0</span>
+            </div>
+            <div class="stat">
+              <span class="label">Best</span>
+              <span class="value" id="best">0</span>
+            </div>
           </div>
-          <div class="stat">
-            <span class="label">Best</span>
-            <span class="value" id="best">0</span>
-          </div>
+          <button
+            type="button"
+            class="btn btn-sound"
+            id="btn-sound"
+            aria-pressed="false"
+            aria-label="Sound on"
+            title="Mute sound"
+          >
+            Sound
+          </button>
         </div>
       </header>
 
