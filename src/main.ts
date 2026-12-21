@@ -10,8 +10,15 @@ import { screenToLocalAxis, screenVectorToLocalAxis } from './engine/rotation';
 import { mergeTargetsFromSlides, planMergeFx } from './engine/mergeFx';
 import type { GameState, ScreenDir, SignedAxis } from './engine/types';
 import { GameScene } from './render/scene';
-import { VirtualJoystick, combineStickRates } from './input/joysticks';
-import { FlickTracker, bindKeyboard } from './input/flick';
+import { VirtualJoystick, combineRates } from './input/joysticks';
+import { FlickTracker } from './input/flick';
+import {
+  KeyboardSpin,
+  bindArrowKeys,
+  prefersDesktopControls,
+  DESKTOP_HINT,
+  TOUCH_HINT,
+} from './input/keyboard';
 import { hitRect, MultiTouchRouter, type InputTarget } from './input/touch';
 import { loadBest, loadGame, saveGame } from './ui/storage';
 
@@ -21,6 +28,7 @@ const stickLeftHost = document.querySelector<HTMLElement>('#stick-left')!;
 const stickRightHost = document.querySelector<HTMLElement>('#stick-right')!;
 const scoreEl = document.querySelector<HTMLElement>('#score')!;
 const bestEl = document.querySelector<HTMLElement>('#best')!;
+const hintEl = document.querySelector<HTMLElement>('#control-hint')!;
 const undoBtn = document.querySelector<HTMLButtonElement>('#btn-undo')!;
 const newBtn = document.querySelector<HTMLButtonElement>('#btn-new')!;
 const winOverlay = document.querySelector<HTMLElement>('#overlay-win')!;
@@ -32,6 +40,7 @@ const loseNewBtn = document.querySelector<HTMLButtonElement>('#btn-lose-new')!;
 const scene = new GameScene(canvasRoot);
 const leftStick = new VirtualJoystick('left', stickLeftHost);
 const rightStick = new VirtualJoystick('right', stickRightHost);
+const keySpin = new KeyboardSpin();
 const flicks = new FlickTracker();
 const undo = new UndoStack(1);
 
@@ -138,11 +147,16 @@ function onFlick(dx: number, dy: number): void {
   runCompress(axis);
 }
 
-function onKeyboard(dir: ScreenDir): void {
-  if (moving) return;
+function onArrowCompress(dir: ScreenDir): void {
+  // Allow holding WASD/QE spin while tapping arrows (same interrupt path as flicks).
   state = setOrientation(state, scene.getOrientation());
   const axis = screenToLocalAxis(state.orientation, dir);
   runCompress(axis);
+}
+
+function refreshControlHint(forceDesktop = false): void {
+  const desktop = forceDesktop || prefersDesktopControls();
+  hintEl.textContent = desktop ? DESKTOP_HINT : TOUCH_HINT;
 }
 
 function doUndo(): void {
@@ -195,7 +209,20 @@ new MultiTouchRouter({
   },
 });
 
-bindKeyboard(onKeyboard);
+keySpin.bind();
+bindArrowKeys(onArrowCompress);
+refreshControlHint();
+// First keyboard use on a touch laptop → switch to the desktop hint.
+window.addEventListener(
+  'keydown',
+  (e) => {
+    if (e.key.startsWith('Arrow') || 'wasdqeWASDQE'.includes(e.key)) {
+      refreshControlHint(true);
+    }
+  },
+  { passive: true },
+);
+window.matchMedia('(pointer: coarse)').addEventListener('change', () => refreshControlHint());
 
 undoBtn.addEventListener('click', doUndo);
 newBtn.addEventListener('click', doNewGame);
@@ -224,7 +251,7 @@ function frame(now: number): void {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
 
-  const rates = combineStickRates(leftStick.rates(), rightStick.rates());
+  const rates = combineRates(leftStick.rates(), rightStick.rates(), keySpin.rates());
   scene.setStickRates(rates.wx, rates.wy, rates.wz);
   scene.update(dt);
   scene.render();

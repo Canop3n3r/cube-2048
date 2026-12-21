@@ -14,9 +14,10 @@ The deploy workflow uses `actions/configure-pages` with `enablement: true`, but 
 
 ## Controls
 
-- **Left / right virtual joysticks**: spin the cube (multi-touch; slower, controllable rates)
-- **Flick the cube** (or arrow keys / WASD): compress & merge; tiles show path trails, then the cube locks to the nearest 90°
-- Blocked flicks shake the numbered cubes
+- **Left / right virtual joysticks** (mobile): spin the cube (multi-touch; slower, controllable rates)
+- **WASD / Q E** (desktop): pitch / yaw / roll with the same free-spin feel as the sticks
+- **Flick the cube** (mobile) or **Arrow keys** (desktop): compress & merge along the nearest local axis (no cube snap)
+- Blocked flicks shake the numbered cubes; merges get escalating combo VFX
 - **Undo** / **New Game** in the bottom bar
 
 
