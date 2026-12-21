@@ -17,7 +17,8 @@ The deploy workflow uses `actions/configure-pages` with `enablement: true`, but 
 - **Left / right virtual joysticks** (mobile): spin the cube (multi-touch; slower, controllable rates)
 - **WASD / Q E** (desktop): pitch / yaw / roll with the same free-spin feel as the sticks
 - **Flick the cube** (mobile) or **Arrow keys** (desktop): compress & merge along the nearest local axis (no cube snap)
-- Blocked flicks shake the numbered cubes; merges get escalating combo VFX
+- Blocked flicks shake the numbered cubes; merges get escalating combo VFX + chimes
+- **Sound** toggle mutes procedural SFX (persisted)
 - **Undo** / **New Game** in the bottom bar
 
 

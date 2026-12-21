@@ -20,9 +20,11 @@ A clean, minimal, mobile-first **4×4×4** 3D Cube 2048. Dual virtual joysticks 
 - **Desktop keyboard spin**: `W/S` pitch, `A/D` yaw, `Q/E` roll — same free-quaternion rates/inertia as the sticks (hold while tapping arrows).
 - **Arrow keys** (desktop) and **flicks** (mobile) compress/merge along the nearest local axis. WASD never merges.
 - Swipes/arrows never impulse-rotate or 90°-snap the cube.
+- Live spin is fully decoupled from tile moves: compress never saves/restores quat or zeros ω.
 - Successful compress: numbered-tile path trails; cube orientation is untouched.
 - Blocked compress: every numbered cube shakes along the blocked axis.
 - Hint copy: desktop `WASD / Q E spin · Arrows merge`; touch `Sticks spin · Flick cube to merge`.
+- Procedural Web Audio SFX (slide / escalating merge / combo shimmer / blocked) with a persisted Sound mute toggle.
 
 ## Merge & combo VFX
 

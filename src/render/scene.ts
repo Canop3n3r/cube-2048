@@ -113,10 +113,9 @@ export class GameScene {
   }
 
   /**
-   * Animate tile compress/merge paths while the cube orientation stays exactly
-   * where the joysticks left it — no freeze, nudge, or 90° snap.
-   * Merge VFX fires near landing so rings/particles sync with the bounce —
-   * still non-blocking (does not gate the next swipe).
+   * Animate tile compress/merge paths in cube-local space.
+   * Never touches quat / omega — spin stays fully live during slides,
+   * interrupts, VFX, and completion (no hitch / rollback).
    */
   animateCompress(
     fromBoard: Board,
@@ -128,8 +127,6 @@ export class GameScene {
     mergePlan?: MergeFxPlan | null,
   ): void {
     const token = ++this.moveToken;
-    // Capture orientation so a mid-anim assert can prove we never mutated it.
-    const before = quatClone(this.quat);
 
     if (mergePlan && mergePlan.combo > 0) {
       window.setTimeout(() => {
@@ -140,9 +137,6 @@ export class GameScene {
 
     this.tiles.animateSlides(fromBoard, slides, mergedBoard, null, SLIDE_MS, () => {
       if (token !== this.moveToken) return;
-      // Orientation must be untouched by the swipe animation path.
-      this.quat = before;
-      this.applyRootRotation();
       this.tiles.sync(finalBoard, spawnIndex);
       if (mergePlan) {
         for (const ev of mergePlan.events) {
@@ -151,6 +145,11 @@ export class GameScene {
       }
       onDone();
     });
+  }
+
+  /** Live angular velocity (rad/s) — for tests / diagnostics. */
+  getAngularVelocity(): [number, number, number] {
+    return [this.omega[0], this.omega[1], this.omega[2]];
   }
 
   cancelTileAnim(): void {
