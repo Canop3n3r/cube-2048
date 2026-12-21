@@ -17,10 +17,12 @@ A clean, minimal, mobile-first **4×4×4** 3D Cube 2048. Dual virtual joysticks 
 
 - Document-level **Touch Events** (iOS-safe multi-touch) + mouse Pointer Events.
 - Left stick: yaw + pitch. Right stick: roll + pitch. Quadratic response, ~1.55 rad/s max.
-- **Joysticks only** control cube rotation (free quaternion). No swipe impulse, nudge, or 90° face-snap.
-- Flick the cube (or arrows / WASD) to compress tiles along the nearest local axis for the current orientation.
-- Successful swipe: animate numbered tiles along path trails; cube orientation is untouched.
-- Blocked swipe: every numbered cube shakes along the blocked axis.
+- **Desktop keyboard spin**: `W/S` pitch, `A/D` yaw, `Q/E` roll — same free-quaternion rates/inertia as the sticks (hold while tapping arrows).
+- **Arrow keys** (desktop) and **flicks** (mobile) compress/merge along the nearest local axis. WASD never merges.
+- Swipes/arrows never impulse-rotate or 90°-snap the cube.
+- Successful compress: numbered-tile path trails; cube orientation is untouched.
+- Blocked compress: every numbered cube shakes along the blocked axis.
+- Hint copy: desktop `WASD / Q E spin · Arrows merge`; touch `Sticks spin · Flick cube to merge`.
 
 ## Merge & combo VFX
 

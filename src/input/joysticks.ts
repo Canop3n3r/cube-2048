@@ -15,8 +15,8 @@ export type JoystickRates = {
 };
 
 const DEADZONE = 0.12;
-/** Gentler top speed so a full deflection is controllable on a phone. */
-const MAX_RATE = 1.55;
+/** Gentler top speed so a full deflection is controllable on a phone / keyboard. */
+export const MAX_RATE = 1.55;
 
 /**
  * Virtual thumb stick. Input is driven by MultiTouchRouter (no own listeners),
@@ -170,9 +170,18 @@ export function applyResponse(v: number): number {
 }
 
 export function combineStickRates(left: JoystickRates, right: JoystickRates): JoystickRates {
-  return {
-    wx: left.wx + right.wx,
-    wy: left.wy + right.wy,
-    wz: left.wz + right.wz,
-  };
+  return combineRates(left, right);
+}
+
+/** Sum any number of world angular-rate contributions (sticks + keyboard). */
+export function combineRates(...parts: JoystickRates[]): JoystickRates {
+  let wx = 0;
+  let wy = 0;
+  let wz = 0;
+  for (const p of parts) {
+    wx += p.wx;
+    wy += p.wy;
+    wz += p.wz;
+  }
+  return { wx, wy, wz };
 }

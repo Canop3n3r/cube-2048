@@ -60,27 +60,5 @@ export class FlickTracker {
   }
 }
 
-export function bindKeyboard(onDir: (dir: 'left' | 'right' | 'up' | 'down') => void): () => void {
-  const map: Record<string, 'left' | 'right' | 'up' | 'down'> = {
-    ArrowLeft: 'left',
-    ArrowRight: 'right',
-    ArrowUp: 'up',
-    ArrowDown: 'down',
-    a: 'left',
-    d: 'right',
-    w: 'up',
-    s: 'down',
-    A: 'left',
-    D: 'right',
-    W: 'up',
-    S: 'down',
-  };
-  const handler = (e: KeyboardEvent) => {
-    const dir = map[e.key];
-    if (!dir) return;
-    e.preventDefault();
-    onDir(dir);
-  };
-  window.addEventListener('keydown', handler);
-  return () => window.removeEventListener('keydown', handler);
-}
+/** @deprecated Prefer bindArrowKeys from ./keyboard — kept as a thin re-export. */
+export { bindArrowKeys as bindKeyboard } from './keyboard';
