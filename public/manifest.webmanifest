@@ -1,7 +1,7 @@
 {
-  "name": "Cube 2048",
-  "short_name": "Cube 2048",
-  "description": "Clean, minimal, mobile-first 4×4×4 3D Cube 2048",
+  "name": "2048³",
+  "short_name": "2048³",
+  "description": "Clean, minimal, mobile-first 4×4×4 3D 2048³",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

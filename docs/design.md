@@ -1,8 +1,8 @@
-# Cube 2048 — Design
+# 2048³ — Design
 
 ## Goal
 
-A clean, minimal, mobile-first **4×4×4** 3D Cube 2048. Dual virtual joysticks spin the cube; flicks compress/merge along the nearest local axis. The cube stays at whatever free angle the sticks left it — swipes never rotate or snap orientation.
+A clean, minimal, mobile-first **4×4×4** 3D **2048³**. Dual virtual joysticks spin the cube; flicks compress/merge along the nearest local axis. The cube stays at whatever free angle the sticks left it — swipes never rotate or snap orientation.
 
 ## Architecture
 

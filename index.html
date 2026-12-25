@@ -9,8 +9,12 @@
     <meta name="theme-color" content="#0b0d12" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="Cube 2048" />
-    <meta name="description" content="Clean, minimal, mobile-first 4×4×4 3D Cube 2048" />
+    <meta name="apple-mobile-web-app-title" content="2048³" />
+    <meta name="description" content="Clean, minimal, mobile-first 4×4×4 3D 2048³" />
+    <meta property="og:title" content="2048³" />
+    <meta property="og:description" content="Clean, minimal, mobile-first 4×4×4 3D 2048³" />
+    <meta name="twitter:title" content="2048³" />
+    <meta name="twitter:description" content="Clean, minimal, mobile-first 4×4×4 3D 2048³" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
     <link rel="apple-touch-icon" href="./icons/icon-180.png" />
@@ -20,14 +24,14 @@
       href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=Space+Grotesk:wght@500;700&display=swap"
       rel="stylesheet"
     />
-    <title>Cube 2048</title>
+    <title>2048³</title>
   </head>
   <body>
     <div id="app">
       <div id="canvas-root" aria-hidden="true"></div>
 
       <header class="hud">
-        <div class="hud-brand">CUBE <span>2048</span></div>
+        <div class="hud-brand" aria-label="2048³">2048<sup>3</sup></div>
         <div class="hud-right">
           <div class="hud-scores">
             <div class="stat">

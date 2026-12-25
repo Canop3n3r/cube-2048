@@ -86,14 +86,24 @@ body {
 }
 
 .hud-brand {
-  font-size: 1.05rem;
+  font-size: 1.15rem;
   font-weight: 700;
-  letter-spacing: 0.04em;
-  color: var(--text);
+  letter-spacing: 0.02em;
+  color: var(--accent);
   text-shadow: 0 1px 12px rgba(0, 0, 0, 0.45);
+  line-height: 1;
+  display: inline-flex;
+  align-items: flex-start;
 }
 
-.hud-brand span {
+.hud-brand sup {
+  font-size: 0.58em;
+  font-weight: 700;
+  line-height: 1;
+  margin-left: 0.04em;
+  position: relative;
+  top: -0.18em;
+  letter-spacing: 0;
   color: var(--accent);
 }
 
@@ -337,7 +347,11 @@ button.btn:active:not(:disabled) {
     --controls-h: 160px;
   }
   .hud-brand {
-    font-size: 1.25rem;
+    font-size: 1.4rem;
+  }
+
+  .hud-brand sup {
+    top: -0.2em;
   }
   .stat {
     min-width: 80px;
