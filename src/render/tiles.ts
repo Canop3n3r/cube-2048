@@ -3,6 +3,7 @@ import { SIZE, coordOf } from '../engine/grid';
 import type { Board } from '../engine/types';
 import { mergeTierForValue, type MergeTier } from '../engine/mergeFx';
 import { styleForValue, textColorForValue } from './colors';
+import { formatTileLabel, tileLabelFontSize } from '../engine/win';
 
 const TILE_SCALE = 0.68; // ~65–70% of cell
 
@@ -21,8 +22,8 @@ function makeNumberTexture(value: number): THREE.CanvasTexture {
   ctx.fillStyle = textColorForValue(value);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const label = String(value);
-  const fontSize = label.length >= 4 ? 72 : label.length === 3 ? 96 : 118;
+  const label = formatTileLabel(value);
+  const fontSize = tileLabelFontSize(label);
   ctx.font = `700 ${fontSize}px "Space Grotesk", "Avenir Next", sans-serif`;
   ctx.fillText(label, size / 2, size / 2 + 4);
   const tex = new THREE.CanvasTexture(canvas);

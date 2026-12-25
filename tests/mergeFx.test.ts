@@ -68,6 +68,7 @@ describe('planMergeFx', () => {
   it('celebrates high single merges with value callouts', () => {
     expect(planMergeFx([1024]).callout).toBe('1024!');
     expect(planMergeFx([2048]).callout).toBe('2048!');
+    expect(planMergeFx([2048 ** 3]).callout).toBe('2048³!');
     expect(planMergeFx([256]).callout).toBeNull();
   });
 

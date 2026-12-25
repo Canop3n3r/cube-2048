@@ -31,7 +31,26 @@
       <div id="canvas-root" aria-hidden="true"></div>
 
       <header class="hud">
-        <div class="hud-brand" aria-label="2048³">2048<sup>3</sup></div>
+        <div class="hud-brand-wrap">
+          <button
+            type="button"
+            class="hud-brand"
+            id="hud-brand"
+            aria-label="2048³"
+            aria-describedby="win-tooltip"
+            aria-expanded="false"
+          >
+            2048<sup>3</sup>
+          </button>
+          <div
+            class="win-tooltip"
+            id="win-tooltip"
+            role="tooltip"
+            hidden
+          >
+            Win target: 8,589,934,592
+          </div>
+        </div>
         <div class="hud-right">
           <div class="hud-scores">
             <div class="stat">
@@ -71,7 +90,7 @@
       <div class="overlay" id="overlay-win" role="dialog" aria-modal="true" aria-labelledby="win-title">
         <div class="overlay-card">
           <h2 id="win-title">You win!</h2>
-          <p>You reached 2048. Keep going or start fresh.</p>
+          <p>You reached 2048<sup>3</sup> (8,589,934,592). Keep going or start fresh.</p>
           <div class="actions">
             <button type="button" class="btn primary" id="btn-keep">Keep Playing</button>
             <button type="button" class="btn" id="btn-win-new">New Game</button>

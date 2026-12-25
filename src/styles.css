@@ -85,7 +85,20 @@ body {
   pointer-events: none;
 }
 
+.hud-brand-wrap {
+  position: relative;
+  pointer-events: auto;
+  z-index: 5;
+}
+
 .hud-brand {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 4px 2px;
+  margin: 0;
+  cursor: pointer;
+  font-family: inherit;
   font-size: 1.15rem;
   font-weight: 700;
   letter-spacing: 0.02em;
@@ -94,6 +107,19 @@ body {
   line-height: 1;
   display: inline-flex;
   align-items: flex-start;
+  touch-action: manipulation;
+  border-radius: 6px;
+}
+
+.hud-brand:hover,
+.hud-brand:focus-visible,
+.hud-brand[aria-expanded='true'] {
+  outline: none;
+  background: rgba(94, 234, 212, 0.1);
+}
+
+.hud-brand:focus-visible {
+  box-shadow: 0 0 0 2px rgba(94, 234, 212, 0.45);
 }
 
 .hud-brand sup {
@@ -105,6 +131,46 @@ body {
   top: -0.18em;
   letter-spacing: 0;
   color: var(--accent);
+}
+
+.win-tooltip {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 20;
+  min-width: max-content;
+  max-width: min(18rem, calc(100vw - 24px));
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: rgba(12, 16, 24, 0.92);
+  border: 1px solid rgba(94, 234, 212, 0.28);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  white-space: nowrap;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  backdrop-filter: blur(10px);
+}
+
+.win-tooltip[hidden] {
+  display: none;
+}
+
+.win-tooltip::before {
+  content: '';
+  position: absolute;
+  top: -5px;
+  left: 14px;
+  width: 9px;
+  height: 9px;
+  background: rgba(12, 16, 24, 0.92);
+  border-left: 1px solid rgba(94, 234, 212, 0.28);
+  border-top: 1px solid rgba(94, 234, 212, 0.28);
+  transform: rotate(45deg);
 }
 
 .hud-right {
@@ -352,6 +418,10 @@ button.btn:active:not(:disabled) {
 
   .hud-brand sup {
     top: -0.2em;
+  }
+
+  .win-tooltip {
+    font-size: 0.78rem;
   }
   .stat {
     min-width: 80px;

@@ -26,7 +26,7 @@ export interface GameState {
   score: number;
   best: number;
   orientation: Orientation;
-  /** True once 2048 has been reached (even if player keeps going). */
+  /** True once the win tile (2048³) has been reached (even if player keeps going). */
   won: boolean;
   /** Player chose Keep Playing after win. */
   keepPlaying: boolean;

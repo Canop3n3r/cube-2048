@@ -18,21 +18,53 @@ const STYLES: Record<number, TileStyle> = {
   512: { color: 0xfb7185, emissive: 0x8a2840, opacity: 1, emissiveIntensity: 0.68 },
   1024: { color: 0xfbbf24, emissive: 0x8a5a10, opacity: 1, emissiveIntensity: 0.75 },
   2048: { color: 0xf59e0b, emissive: 0xaa6800, opacity: 1, emissiveIntensity: 0.9 },
+  4096: { color: 0xff6b6b, emissive: 0x8a2020, opacity: 1, emissiveIntensity: 0.72 },
+  8192: { color: 0xff8c42, emissive: 0x8a4010, opacity: 1, emissiveIntensity: 0.74 },
+  16384: { color: 0xffd43b, emissive: 0x8a6a10, opacity: 1, emissiveIntensity: 0.76 },
+  32768: { color: 0x69db7c, emissive: 0x186028, opacity: 1, emissiveIntensity: 0.7 },
+  65536: { color: 0x22d3ee, emissive: 0x0e4a5c, opacity: 1, emissiveIntensity: 0.72 },
+  131072: { color: 0x60a5fa, emissive: 0x1e3a8a, opacity: 1, emissiveIntensity: 0.74 },
+  262144: { color: 0xa78bfa, emissive: 0x4c1d95, opacity: 1, emissiveIntensity: 0.76 },
+  524288: { color: 0xe879f9, emissive: 0x701a75, opacity: 1, emissiveIntensity: 0.78 },
+  1048576: { color: 0xfb7185, emissive: 0x9f1239, opacity: 1, emissiveIntensity: 0.8 },
+  2097152: { color: 0xf43f5e, emissive: 0x881337, opacity: 1, emissiveIntensity: 0.82 },
+  4194304: { color: 0xf97316, emissive: 0x9a3412, opacity: 1, emissiveIntensity: 0.84 },
+  8388608: { color: 0xeab308, emissive: 0x854d0e, opacity: 1, emissiveIntensity: 0.86 },
+  16777216: { color: 0x84cc16, emissive: 0x3f6212, opacity: 1, emissiveIntensity: 0.86 },
+  33554432: { color: 0x14b8a6, emissive: 0x115e59, opacity: 1, emissiveIntensity: 0.88 },
+  67108864: { color: 0x06b6d4, emissive: 0x155e75, opacity: 1, emissiveIntensity: 0.88 },
+  134217728: { color: 0x3b82f6, emissive: 0x1e3a8a, opacity: 1, emissiveIntensity: 0.9 },
+  268435456: { color: 0x8b5cf6, emissive: 0x5b21b6, opacity: 1, emissiveIntensity: 0.9 },
+  536870912: { color: 0xd946ef, emissive: 0x86198f, opacity: 1, emissiveIntensity: 0.92 },
+  1073741824: { color: 0xec4899, emissive: 0x9d174d, opacity: 1, emissiveIntensity: 0.94 },
+  2147483648: { color: 0xf43f5e, emissive: 0x9f1239, opacity: 1, emissiveIntensity: 0.95 },
+  // 2048³ win tile
+  8589934592: { color: 0xfbbf24, emissive: 0xb45309, opacity: 1, emissiveIntensity: 1.0 },
 };
+
+const FALLBACK_PALETTE: TileStyle[] = [
+  { color: 0xff6b6b, emissive: 0x5c1010, opacity: 1, emissiveIntensity: 0.7 },
+  { color: 0xffa94d, emissive: 0x5c3010, opacity: 1, emissiveIntensity: 0.7 },
+  { color: 0xffd43b, emissive: 0x5c4a10, opacity: 1, emissiveIntensity: 0.72 },
+  { color: 0x69db7c, emissive: 0x10401a, opacity: 1, emissiveIntensity: 0.68 },
+  { color: 0x4dabf7, emissive: 0x103050, opacity: 1, emissiveIntensity: 0.68 },
+  { color: 0xda77f2, emissive: 0x401050, opacity: 1, emissiveIntensity: 0.7 },
+];
 
 export function styleForValue(value: number): TileStyle {
   if (STYLES[value]) return STYLES[value]!;
-  // Beyond 2048: cycle through vivid golds/reds
-  const hueShift = Math.log2(value) % 6;
-  const palette = [
-    { color: 0xff6b6b, emissive: 0x5c1010, opacity: 1, emissiveIntensity: 0.65 },
-    { color: 0xffa94d, emissive: 0x5c3010, opacity: 1, emissiveIntensity: 0.65 },
-    { color: 0xffd43b, emissive: 0x5c4a10, opacity: 1, emissiveIntensity: 0.7 },
-    { color: 0x69db7c, emissive: 0x10401a, opacity: 1, emissiveIntensity: 0.6 },
-    { color: 0x4dabf7, emissive: 0x103050, opacity: 1, emissiveIntensity: 0.6 },
-    { color: 0xda77f2, emissive: 0x401050, opacity: 1, emissiveIntensity: 0.65 },
-  ];
-  return palette[Math.floor(hueShift) % palette.length]!;
+  const log = Math.log2(value);
+  if (!Number.isFinite(log) || value <= 0) {
+    return FALLBACK_PALETTE[0]!;
+  }
+  const idx = Math.floor(Math.abs(log)) % FALLBACK_PALETTE.length;
+  const base = FALLBACK_PALETTE[idx]!;
+  // Slight intensity ramp as values climb past the explicit table.
+  const boost = Math.min(0.25, Math.max(0, (log - 12) * 0.015));
+  return {
+    ...base,
+    emissiveIntensity: Math.min(1, base.emissiveIntensity + boost),
+  };
 }
 
 export function textColorForValue(value: number): string {

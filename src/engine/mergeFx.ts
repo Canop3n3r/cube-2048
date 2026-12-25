@@ -42,6 +42,8 @@ export function planMergeFx(
   let callout: string | null = null;
   if (combo >= 2) {
     callout = `×${combo} COMBO!`;
+  } else if (maxMerged >= 2048 ** 3) {
+    callout = '2048³!';
   } else if (maxMerged >= 2048) {
     callout = '2048!';
   } else if (maxMerged >= 1024) {
