@@ -42,7 +42,7 @@ Multi-merge swipes show a floating `×N COMBO!` callout. VFX never blocks the ne
 
 ## Grid & rules
 
-Classic 2048 merge in 4×4×4. Game over only when no axis has a legal move. Win at 2048.
+Classic 2048 merge in 4×4×4. Game over only when no axis has a legal move. Win at **2048³** (`8,589,934,592`). Hover/tap the title card to see the win target.
 
 ## Persistence
 

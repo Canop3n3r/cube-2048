@@ -1,6 +1,6 @@
 # 2048³
 
-Clean, minimal, mobile-first **4×4×4** 3D **2048³**.
+Clean, minimal, mobile-first **4×4×4** 3D **2048³**. Win by reaching **2048³** (`8,589,934,592`) — hover or tap the title to see the target.
 
 **Play:** [https://canop3n3r.github.io/cube-2048/](https://canop3n3r.github.io/cube-2048/)
 

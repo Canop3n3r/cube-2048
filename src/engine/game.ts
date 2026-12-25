@@ -12,6 +12,9 @@ import { CELL_COUNT, cloneBoard, emptyBoard, emptyCells, maxTile } from './grid'
 import { hasAnyMove, slideBoard } from './merge';
 import { IDENTITY, quatFromDiscreteMatrix, screenToLocalAxis } from './rotation';
 import { quatClone } from './quat';
+import { WIN_TILE } from './win';
+
+export { WIN_TILE } from './win';
 
 export type Rng = () => number;
 
@@ -90,7 +93,7 @@ export function applyCompress(
   next.score += move.score;
   if (next.score > next.best) next.best = next.score;
 
-  if (maxTile(next.board) >= 2048) {
+  if (maxTile(next.board) >= WIN_TILE) {
     next.won = true;
   }
 

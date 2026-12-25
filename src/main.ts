@@ -21,7 +21,9 @@ import {
 } from './input/keyboard';
 import { hitRect, MultiTouchRouter, type InputTarget } from './input/touch';
 import { loadBest, loadGame, saveGame } from './ui/storage';
+import { bindWinTooltip } from './ui/winTooltip';
 import { SfxEngine } from './audio/sfx';
+import { WIN_TARGET_TOOLTIP } from './engine/win';
 
 const app = document.querySelector<HTMLElement>('#app')!;
 const canvasRoot = document.querySelector<HTMLElement>('#canvas-root')!;
@@ -30,6 +32,8 @@ const stickRightHost = document.querySelector<HTMLElement>('#stick-right')!;
 const scoreEl = document.querySelector<HTMLElement>('#score')!;
 const bestEl = document.querySelector<HTMLElement>('#best')!;
 const hintEl = document.querySelector<HTMLElement>('#control-hint')!;
+const brandBtn = document.querySelector<HTMLButtonElement>('#hud-brand')!;
+const winTooltipEl = document.querySelector<HTMLElement>('#win-tooltip')!;
 const undoBtn = document.querySelector<HTMLButtonElement>('#btn-undo')!;
 const newBtn = document.querySelector<HTMLButtonElement>('#btn-new')!;
 const soundBtn = document.querySelector<HTMLButtonElement>('#btn-sound')!;
@@ -207,6 +211,11 @@ function doNewGame(): void {
 function hitTest(x: number, y: number): InputTarget {
   if (hitRect(x, y, stickLeftHost, 10)) return 'left';
   if (hitRect(x, y, stickRightHost, 10)) return 'right';
+  // HUD overlays the canvas — keep brand / sound / tooltip out of cube hit-testing
+  // so mobile taps still synthesize clicks for the win-target tooltip.
+  if (hitRect(x, y, brandBtn, 4)) return 'other';
+  if (hitRect(x, y, soundBtn, 4)) return 'other';
+  if (hitRect(x, y, winTooltipEl, 0)) return 'other';
   if (hitRect(x, y, canvasRoot, 0)) return 'cube';
   return 'other';
 }
@@ -238,6 +247,8 @@ keySpin.bind();
 bindArrowKeys(onArrowCompress);
 refreshControlHint();
 refreshSoundBtn();
+winTooltipEl.textContent = WIN_TARGET_TOOLTIP;
+bindWinTooltip(brandBtn, winTooltipEl);
 
 window.addEventListener(
   'keydown',

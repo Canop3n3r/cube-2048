@@ -97,7 +97,7 @@ describe('game', () => {
     expect(out.state.board[indexOf(3, 0, 0)]).toBe(4);
   });
 
-  it('sets won when reaching 2048', () => {
+  it('does not win at 2048 — win target is 2048³', () => {
     const state: GameState = {
       board: emptyBoard(),
       score: 0,
@@ -111,8 +111,26 @@ describe('game', () => {
     state.board[indexOf(1, 0, 0)] = 1024;
     const out = applyCompress(state, { axis: 0, sign: 1 }, fixedRng([0, 0]));
     expect(out.ok).toBe(true);
+    expect(maxTile(out.state.board)).toBe(2048);
+    expect(out.state.won).toBe(false);
+  });
+
+  it('sets won when reaching 2048³ (8,589,934,592)', () => {
+    const state: GameState = {
+      board: emptyBoard(),
+      score: 0,
+      best: 0,
+      orientation: IDENTITY,
+      won: false,
+      keepPlaying: false,
+      over: false,
+    };
+    state.board[indexOf(0, 0, 0)] = 2048 ** 3 / 2;
+    state.board[indexOf(1, 0, 0)] = 2048 ** 3 / 2;
+    const out = applyCompress(state, { axis: 0, sign: 1 }, fixedRng([0, 0]));
+    expect(out.ok).toBe(true);
+    expect(maxTile(out.state.board)).toBe(2048 ** 3);
     expect(out.state.won).toBe(true);
-    expect(maxTile(out.state.board)).toBeGreaterThanOrEqual(2048);
   });
 
   it('keepPlaying flag', () => {
