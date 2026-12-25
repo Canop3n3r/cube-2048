@@ -1,4 +1,4 @@
-/* Minimal offline cache for Cube 2048 PWA */
+/* Minimal offline cache for 2048³ PWA */
 const CACHE = 'cube-2048-v1';
 
 self.addEventListener('install', (event) => {

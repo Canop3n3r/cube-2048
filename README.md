@@ -1,6 +1,6 @@
-# Cube 2048
+# 2048³
 
-Clean, minimal, mobile-first **4×4×4** 3D Cube 2048.
+Clean, minimal, mobile-first **4×4×4** 3D **2048³**.
 
 **Play:** [https://canop3n3r.github.io/cube-2048/](https://canop3n3r.github.io/cube-2048/)
 
