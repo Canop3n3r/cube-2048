@@ -5,6 +5,7 @@ import {
   IDENTITY_QUAT,
   integrateQuat,
   quatClone,
+  quatMultiply,
   quatNormalize,
   type Quat,
 } from '../engine/quat';
@@ -35,7 +36,7 @@ export class GameScene {
     this.scene = new THREE.Scene();
 
     this.camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
-    // Default ¾ view so depth layers separate without changing swipe axes.
+    // Default ¾ view so depth layers separate.
     const [cx, cy, cz] = defaultCameraPosition();
     this.camera.position.set(cx, cy, cz);
     this.camera.lookAt(0, 0, 0);
@@ -99,6 +100,12 @@ export class GameScene {
 
   getOrientation(): Orientation {
     return quatClone(this.quat);
+  }
+
+  /** Cube-local orientation in camera space, where +X is right and +Y is up. */
+  getViewOrientation(): Orientation {
+    const { x, y, z, w } = this.camera.quaternion;
+    return quatMultiply([-x, -y, -z, w], this.quat);
   }
 
   setStickRates(wx: number, wy: number, wz: number): void {

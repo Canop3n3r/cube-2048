@@ -95,12 +95,19 @@ function refreshOverlays(): void {
   }
 }
 
+function isNewGameConfirmVisible(): boolean {
+  return newOverlay.classList.contains('visible');
+}
+
 function hideNewGameConfirm(): void {
   newOverlay.classList.remove('visible');
+  keySpin.bind();
 }
 
 function showNewGameConfirm(): void {
   newOverlay.classList.add('visible');
+  keySpin.unbind();
+  scene.setOrientation(scene.getOrientation()); // Clear spin inertia without moving the cube.
 }
 
 function persist(): void {
@@ -130,6 +137,7 @@ function bumpBlocked(axis: SignedAxis): void {
 }
 
 function runCompress(axis: SignedAxis): void {
+  if (isNewGameConfirmVisible()) return;
   if (state.over) return;
   if (state.won && !state.keepPlaying) return;
 
@@ -187,16 +195,14 @@ function runCompress(axis: SignedAxis): void {
 
 function onFlick(dx: number, dy: number): void {
   unlockAudio();
-  state = setOrientation(state, scene.getOrientation());
-  const axis = screenVectorToLocalAxis(state.orientation, [dx, -dy, 0]);
+  const axis = screenVectorToLocalAxis(scene.getViewOrientation(), [dx, -dy, 0]);
   runCompress(axis);
 }
 
 function onArrowCompress(dir: ScreenDir): void {
   unlockAudio();
   // Allow holding WASD/QE spin while tapping arrows (same interrupt path as flicks).
-  state = setOrientation(state, scene.getOrientation());
-  const axis = screenToLocalAxis(state.orientation, dir);
+  const axis = screenToLocalAxis(scene.getViewOrientation(), dir);
   runCompress(axis);
 }
 
@@ -207,7 +213,7 @@ function refreshControlHint(forceDesktop = false): void {
 
 function doUndo(): void {
   unlockAudio();
-  if (!undo.canUndo) return;
+  if (isNewGameConfirmVisible() || !undo.canUndo) return;
   scene.cancelTileAnim();
   const prev = undo.pop();
   if (!prev) return;
@@ -239,6 +245,15 @@ function requestNewGame(): void {
 }
 
 function hitTest(x: number, y: number): InputTarget {
+  // Let the browser handle taps on the modal instead of capturing gameplay gestures.
+  if (
+    isNewGameConfirmVisible() ||
+    winOverlay.classList.contains('visible') ||
+    loseOverlay.classList.contains('visible')
+  ) {
+    return 'other';
+  }
+  if (hitRect(x, y, undoBtn) || hitRect(x, y, newBtn)) return 'other';
   if (hitRect(x, y, stickLeftHost, 10)) return 'left';
   if (hitRect(x, y, stickRightHost, 10)) return 'right';
   // HUD overlays the canvas — keep brand / sound / tooltip out of cube hit-testing
@@ -319,7 +334,7 @@ loseUndoBtn.addEventListener('click', () => {
 });
 
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && newOverlay.classList.contains('visible')) {
+  if (e.key === 'Escape' && isNewGameConfirmVisible()) {
     e.preventDefault();
     hideNewGameConfirm();
   }
@@ -347,8 +362,12 @@ function frame(now: number): void {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
 
-  const rates = combineRates(leftStick.rates(), rightStick.rates(), keySpin.rates());
-  scene.setStickRates(rates.wx, rates.wy, rates.wz);
+  if (isNewGameConfirmVisible()) {
+    scene.setStickRates(0, 0, 0);
+  } else {
+    const rates = combineRates(leftStick.rates(), rightStick.rates(), keySpin.rates());
+    scene.setStickRates(rates.wx, rates.wy, rates.wz);
+  }
   scene.update(dt);
   scene.render();
 

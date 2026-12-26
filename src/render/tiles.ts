@@ -112,7 +112,7 @@ export class TileRenderer {
     );
   }
 
-  private makeMesh(value: number): THREE.Mesh {
+  private makeMesh(value: number): THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial[]> {
     const style = styleForValue(value);
     const map = this.tex(value);
     const mats = Array.from({ length: 6 }, () => {
@@ -155,6 +155,7 @@ export class TileRenderer {
           this.tiles.delete(byIndex[0]);
         }
         const mesh = this.makeMesh(value);
+        const baseEmissive = mesh.material[0]!.emissiveIntensity;
         const pos = this.cellWorldPos(i);
         mesh.position.copy(pos);
         const isSpawn = spawnIndex === i;
@@ -167,8 +168,8 @@ export class TileRenderer {
           pop: isSpawn ? 0 : 1,
           basePos: pos.clone(),
           flash: 0,
-          flashPeak: styleForValue(value).emissiveIntensity,
-          baseEmissive: styleForValue(value).emissiveIntensity,
+          flashPeak: baseEmissive,
+          baseEmissive,
         };
         this.tiles.set(key, tile);
       } else {

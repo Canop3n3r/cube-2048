@@ -108,8 +108,8 @@ export function screenDirToWorld(dir: ScreenDir): [number, number, number] {
  * Project an arbitrary screen-space vector through the inverse of the free
  * orientation to the closest of the 6 local cube axes (±X, ±Y, ±Z).
  *
- * `orientation` is a unit quaternion (local → world).
- * `screen` is typically (dx, -dy, 0) in pixels (Y flipped to world-up).
+ * `orientation` is a unit quaternion from cube-local to view space.
+ * `screen` is typically (dx, -dy, 0) in pixels (Y flipped to view-up).
  */
 export function screenVectorToLocalAxis(
   orientation: Orientation,
@@ -117,12 +117,12 @@ export function screenVectorToLocalAxis(
 ): SignedAxis {
   const R = quatToMatrix(orientation);
   const len = Math.hypot(screen[0], screen[1], screen[2]) || 1;
-  const world: [number, number, number] = [
+  const view: [number, number, number] = [
     screen[0] / len,
     screen[1] / len,
     screen[2] / len,
   ];
-  const local = matVec(matTranspose(R), world);
+  const local = matVec(matTranspose(R), view);
   const abs = [Math.abs(local[0]), Math.abs(local[1]), Math.abs(local[2])];
   let axis: 0 | 1 | 2 = 0;
   if (abs[1]! >= abs[0]! && abs[1]! >= abs[2]!) axis = 1;
