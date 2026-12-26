@@ -44,6 +44,13 @@ Multi-merge swipes show a floating `×N COMBO!` callout. VFX never blocks the ne
 
 Classic 2048 merge in 4×4×4. Game over only when no axis has a legal move. Win at **2048³** (`8,589,934,592`). Hover/tap the title card to see the win target.
 
+## Accessibility & layout notes
+
+- Default camera is a slight ¾ angle so depth layers stay readable.
+- New Game confirms when the run has progress; Game Over offers Undo when available.
+- Short landscape docks joysticks to side rails so the cube keeps vertical space.
+- Primary controls target ≥44×44 px; viewport allows pinch-zoom while the canvas/sticks keep `touch-action: none`.
+
 ## Persistence
 
 `localStorage` schema v2 (quaternion). v1 matrix saves migrate automatically.

@@ -13,6 +13,7 @@
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
   --controls-h: 148px;
+  --touch-min: 44px;
   --font-display: "Space Grotesk", "Avenir Next", "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", "SF Mono", ui-monospace, monospace;
 }
@@ -32,7 +33,8 @@ body {
   height: 100dvh;
   overflow: hidden;
   overscroll-behavior: none;
-  touch-action: none;
+  /* Keep page scrollable for a11y zoom; gameplay surfaces opt into none. */
+  touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
@@ -53,6 +55,13 @@ body {
   padding-right: var(--safe-right);
   display: flex;
   flex-direction: column;
+}
+
+#app.booted #boot-loader,
+body.booted #boot-loader {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 #canvas-root {
@@ -95,8 +104,10 @@ body {
   appearance: none;
   border: none;
   background: transparent;
-  padding: 4px 2px;
+  padding: 10px 12px;
   margin: 0;
+  min-width: var(--touch-min);
+  min-height: var(--touch-min);
   cursor: pointer;
   font-family: inherit;
   font-size: 1.15rem;
@@ -106,9 +117,10 @@ body {
   text-shadow: 0 1px 12px rgba(0, 0, 0, 0.45);
   line-height: 1;
   display: inline-flex;
-  align-items: flex-start;
+  align-items: center;
+  justify-content: center;
   touch-action: manipulation;
-  border-radius: 6px;
+  border-radius: 10px;
 }
 
 .hud-brand:hover,
@@ -146,7 +158,7 @@ body {
   border: 1px solid rgba(94, 234, 212, 0.28);
   color: var(--text);
   font-family: var(--font-mono);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 500;
   letter-spacing: 0.01em;
   line-height: 1.35;
@@ -198,7 +210,7 @@ body {
 
 .stat .label {
   display: block;
-  font-size: 0.65rem;
+  font-size: 0.75rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--muted);
@@ -264,42 +276,21 @@ body {
 .hint {
   text-align: center;
   color: var(--muted);
-  font-size: 0.65rem;
+  font-size: 0.75rem;
   letter-spacing: 0.01em;
   pointer-events: none;
   opacity: 0.9;
-  white-space: normal;
-  max-width: 11rem;
-  line-height: 1.25;
+  white-space: nowrap;
+  max-width: min(20rem, 72vw);
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .hud-actions {
   display: flex;
-  gap: 6px;
+  gap: 12px;
   pointer-events: auto;
-}
-
-button.btn.btn-sound {
-  pointer-events: auto;
-  padding: 8px 10px;
-  min-width: 0;
-  font-size: 0.72rem;
-  letter-spacing: 0.02em;
-  line-height: 1.1;
-  border-radius: 10px;
-  background: var(--panel);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-}
-
-button.btn.btn-sound.muted {
-  opacity: 0.55;
-}
-
-@media (max-width: 420px) {
-  button.btn.btn-sound {
-    padding: 7px 8px;
-    font-size: 0.68rem;
-  }
 }
 
 button.btn {
@@ -310,7 +301,9 @@ button.btn {
   font-family: var(--font-display);
   font-size: 0.8rem;
   font-weight: 600;
-  padding: 9px 12px;
+  min-height: var(--touch-min);
+  min-width: var(--touch-min);
+  padding: 10px 14px;
   border-radius: 12px;
   white-space: nowrap;
   backdrop-filter: blur(10px);
@@ -318,6 +311,26 @@ button.btn {
   pointer-events: auto;
   transition: background 0.15s ease, opacity 0.15s ease;
   touch-action: manipulation;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+button.btn.btn-sound {
+  pointer-events: auto;
+  padding: 10px 12px;
+  min-width: var(--touch-min);
+  min-height: var(--touch-min);
+  font-size: 0.75rem;
+  letter-spacing: 0.02em;
+  line-height: 1.1;
+  border-radius: 10px;
+  background: var(--panel);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+button.btn.btn-sound.muted {
+  opacity: 0.55;
 }
 
 button.btn:hover {
@@ -382,13 +395,22 @@ button.btn:active:not(:disabled) {
 .overlay-card .actions {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
+}
+
+.overlay-card .btn {
+  min-height: var(--touch-min);
+  width: 100%;
 }
 
 .overlay-card .btn.primary {
   background: rgba(94, 234, 212, 0.18);
   border-color: rgba(94, 234, 212, 0.35);
   color: var(--accent);
+}
+
+.overlay-card .btn[hidden] {
+  display: none;
 }
 
 .shake #canvas-root {
@@ -431,5 +453,83 @@ button.btn:active:not(:disabled) {
     height: 124px;
     max-width: none;
     max-height: none;
+  }
+}
+
+/**
+ * Short landscape: side-rail joysticks + compact mid actions so the cube
+ * keeps most of the viewport height (e.g. 844×390).
+ */
+@media (max-height: 500px) and (orientation: landscape) {
+  :root {
+    --controls-h: 0px;
+  }
+
+  #app {
+    display: block;
+  }
+
+  #canvas-root {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .controls-bar {
+    position: absolute;
+    inset: 0;
+    height: auto;
+    padding: 0;
+    display: block;
+    background: none;
+    pointer-events: none;
+    z-index: 3;
+  }
+
+  .joystick-wrap {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    width: min(96px, 22vh, 18vw);
+    height: min(96px, 22vh, 18vw);
+    max-width: none;
+    max-height: none;
+    pointer-events: auto;
+    z-index: 4;
+  }
+
+  .joystick-wrap:first-child {
+    left: calc(8px + var(--safe-left));
+    justify-self: auto;
+  }
+
+  .joystick-wrap:last-child {
+    right: calc(8px + var(--safe-right));
+    left: auto;
+    justify-self: auto;
+  }
+
+  .controls-mid {
+    position: absolute;
+    left: 50%;
+    bottom: calc(8px + var(--safe-bottom));
+    transform: translateX(-50%);
+    gap: 6px;
+    pointer-events: auto;
+    z-index: 4;
+  }
+
+  .hint {
+    max-width: 20rem;
+    font-size: 0.75rem;
+  }
+
+  .hud {
+    top: calc(8px + var(--safe-top));
+  }
+
+  .hud-actions {
+    gap: 12px;
   }
 }
