@@ -51,8 +51,9 @@ export class GameScene {
     this.renderer.toneMappingExposure = 1.12;
     container.appendChild(this.renderer.domElement);
 
-    // Soft fog helps rear tiles fall back so foreground numerals stay crisp.
-    this.scene.fog = new THREE.Fog(0x0b0d12, 11.5, 18.5);
+    // Soft fog for depth cue only — far enough that glass tiles stay readable
+    // through each other inside the 4×4×4 volume.
+    this.scene.fog = new THREE.Fog(0x0b0d12, 14, 22);
 
     const ambient = new THREE.AmbientLight(0xc5d0e0, 0.92);
     this.scene.add(ambient);
