@@ -24,6 +24,7 @@ import { loadBest, loadGame, saveGame } from './ui/storage';
 import { bindWinTooltip } from './ui/winTooltip';
 import { SfxEngine } from './audio/sfx';
 import { WIN_TARGET_TOOLTIP } from './engine/win';
+import { needsNewGameConfirm } from './engine/ux';
 
 const app = document.querySelector<HTMLElement>('#app')!;
 const canvasRoot = document.querySelector<HTMLElement>('#canvas-root')!;
@@ -39,9 +40,14 @@ const newBtn = document.querySelector<HTMLButtonElement>('#btn-new')!;
 const soundBtn = document.querySelector<HTMLButtonElement>('#btn-sound')!;
 const winOverlay = document.querySelector<HTMLElement>('#overlay-win')!;
 const loseOverlay = document.querySelector<HTMLElement>('#overlay-lose')!;
+const newOverlay = document.querySelector<HTMLElement>('#overlay-new')!;
 const keepBtn = document.querySelector<HTMLButtonElement>('#btn-keep')!;
 const winNewBtn = document.querySelector<HTMLButtonElement>('#btn-win-new')!;
 const loseNewBtn = document.querySelector<HTMLButtonElement>('#btn-lose-new')!;
+const loseUndoBtn = document.querySelector<HTMLButtonElement>('#btn-lose-undo')!;
+const newConfirmBtn = document.querySelector<HTMLButtonElement>('#btn-new-confirm')!;
+const newCancelBtn = document.querySelector<HTMLButtonElement>('#btn-new-cancel')!;
+const bootLoader = document.querySelector<HTMLElement>('#boot-loader');
 
 const scene = new GameScene(canvasRoot);
 const leftStick = new VirtualJoystick('left', stickLeftHost);
@@ -78,9 +84,23 @@ function refreshOverlays(): void {
   }
   if (state.over) {
     loseOverlay.classList.add('visible');
+    if (undo.canUndo) {
+      loseUndoBtn.hidden = false;
+    } else {
+      loseUndoBtn.hidden = true;
+    }
   } else {
     loseOverlay.classList.remove('visible');
+    loseUndoBtn.hidden = true;
   }
+}
+
+function hideNewGameConfirm(): void {
+  newOverlay.classList.remove('visible');
+}
+
+function showNewGameConfirm(): void {
+  newOverlay.classList.add('visible');
 }
 
 function persist(): void {
@@ -197,8 +217,9 @@ function doUndo(): void {
   persist();
 }
 
-function doNewGame(): void {
+function resetToNewGame(): void {
   unlockAudio();
+  hideNewGameConfirm();
   const best = Math.max(state.best, loadBest());
   undo.clear();
   scene.cancelTileAnim();
@@ -206,6 +227,15 @@ function doNewGame(): void {
   moving = false;
   syncVisual();
   persist();
+}
+
+function requestNewGame(): void {
+  unlockAudio();
+  if (needsNewGameConfirm(state, undo.canUndo)) {
+    showNewGameConfirm();
+    return;
+  }
+  resetToNewGame();
 }
 
 function hitTest(x: number, y: number): InputTarget {
@@ -269,15 +299,31 @@ soundBtn.addEventListener('click', () => {
 });
 
 undoBtn.addEventListener('click', doUndo);
-newBtn.addEventListener('click', doNewGame);
+newBtn.addEventListener('click', requestNewGame);
+newConfirmBtn.addEventListener('click', resetToNewGame);
+newCancelBtn.addEventListener('click', () => {
+  unlockAudio();
+  hideNewGameConfirm();
+});
 keepBtn.addEventListener('click', () => {
   unlockAudio();
   state = keepPlaying(state);
   persist();
   refreshOverlays();
 });
-winNewBtn.addEventListener('click', doNewGame);
-loseNewBtn.addEventListener('click', doNewGame);
+winNewBtn.addEventListener('click', requestNewGame);
+loseNewBtn.addEventListener('click', requestNewGame);
+loseUndoBtn.addEventListener('click', () => {
+  unlockAudio();
+  doUndo();
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && newOverlay.classList.contains('visible')) {
+    e.preventDefault();
+    hideNewGameConfirm();
+  }
+});
 
 function onResize(): void {
   scene.resize();
@@ -289,6 +335,11 @@ window.addEventListener('orientationchange', onResize);
 
 syncVisual();
 onResize();
+
+// Mark boot complete so the static loader / timeout fallback hide.
+(window as unknown as { __CUBE2048_BOOTED__?: boolean }).__CUBE2048_BOOTED__ = true;
+document.body.classList.add('booted');
+bootLoader?.classList.add('hidden');
 
 let last = performance.now();
 let persistClock = 0;

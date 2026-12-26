@@ -7,15 +7,22 @@ import { formatTileLabel, tileLabelFontSize } from '../engine/win';
 
 const TILE_SCALE = 0.68; // ~65–70% of cell
 
+function hexToCss(hex: number): string {
+  return `#${hex.toString(16).padStart(6, '0')}`;
+}
+
 function makeNumberTexture(value: number): THREE.CanvasTexture {
   const size = 256;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
-  ctx.clearRect(0, 0, size, size);
-  // Light face plate so dark digits stay high-contrast on low-value tiles
-  ctx.fillStyle = value <= 4 ? 'rgba(255,255,255,0.55)' : 'rgba(255,255,255,0.16)';
+  const style = styleForValue(value);
+  // Bake tile body color into the texture so Mesh color can stay white —
+  // otherwise material tint multiplies numerals and kills contrast.
+  ctx.fillStyle = hexToCss(style.color);
+  ctx.fillRect(0, 0, size, size);
+  ctx.fillStyle = style.facePlate ?? 'rgba(255,255,255,0.1)';
   const pad = 28;
   roundRect(ctx, pad, pad, size - pad * 2, size - pad * 2, 36);
   ctx.fill();
@@ -110,13 +117,14 @@ export class TileRenderer {
     const map = this.tex(value);
     const mats = Array.from({ length: 6 }, () => {
       const m = new THREE.MeshStandardMaterial({
-        color: style.color,
+        // White multiply keeps baked texture numerals at full luminance.
+        color: 0xffffff,
         emissive: style.emissive,
-        emissiveIntensity: style.emissiveIntensity,
+        emissiveIntensity: style.emissiveIntensity * 0.55,
         transparent: style.opacity < 1,
         opacity: style.opacity,
-        roughness: 0.4,
-        metalness: 0.08,
+        roughness: 0.42,
+        metalness: 0.06,
         map,
         depthWrite: style.opacity >= 0.95,
       });

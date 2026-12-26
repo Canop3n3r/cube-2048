@@ -11,6 +11,7 @@ import {
 import { createWireframe } from './wireframe';
 import { TileRenderer } from './tiles';
 import { MergeFxLayer } from './mergeFx';
+import { defaultCameraPosition } from '../engine/ux';
 
 const CELL = 1;
 const DAMPING = 5.2;
@@ -34,7 +35,9 @@ export class GameScene {
     this.scene = new THREE.Scene();
 
     this.camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
-    this.camera.position.set(0, 0.15, 10.4);
+    // Default ¾ view so depth layers separate without changing swipe axes.
+    const [cx, cy, cz] = defaultCameraPosition();
+    this.camera.position.set(cx, cy, cz);
     this.camera.lookAt(0, 0, 0);
 
     this.renderer = new THREE.WebGLRenderer({
@@ -45,18 +48,21 @@ export class GameScene {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.15;
+    this.renderer.toneMappingExposure = 1.12;
     container.appendChild(this.renderer.domElement);
 
-    const ambient = new THREE.AmbientLight(0xd0dae8, 1.05);
+    // Soft fog helps rear tiles fall back so foreground numerals stay crisp.
+    this.scene.fog = new THREE.Fog(0x0b0d12, 11.5, 18.5);
+
+    const ambient = new THREE.AmbientLight(0xc5d0e0, 0.92);
     this.scene.add(ambient);
-    const key = new THREE.DirectionalLight(0xffffff, 1.35);
+    const key = new THREE.DirectionalLight(0xffffff, 1.45);
     key.position.set(4, 7, 9);
     this.scene.add(key);
-    const fill = new THREE.DirectionalLight(0x9eb6ff, 0.55);
+    const fill = new THREE.DirectionalLight(0x9eb6ff, 0.48);
     fill.position.set(-5, -1, 5);
     this.scene.add(fill);
-    const rim = new THREE.DirectionalLight(0x5eead4, 0.35);
+    const rim = new THREE.DirectionalLight(0x5eead4, 0.4);
     rim.position.set(0, -4, -6);
     this.scene.add(rim);
 
