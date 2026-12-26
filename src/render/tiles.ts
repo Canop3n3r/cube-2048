@@ -2,14 +2,10 @@ import * as THREE from 'three';
 import { SIZE, coordOf } from '../engine/grid';
 import type { Board } from '../engine/types';
 import { mergeTierForValue, type MergeTier } from '../engine/mergeFx';
-import { styleForValue, textColorForValue } from './colors';
-import { formatTileLabel, tileLabelFontSize } from '../engine/win';
+import { styleForValue } from './colors';
+import { drawTranslucentTileFace, translucentMaterialOptions } from './tileAppearance';
 
 const TILE_SCALE = 0.68; // ~65–70% of cell
-
-function hexToCss(hex: number): string {
-  return `#${hex.toString(16).padStart(6, '0')}`;
-}
 
 function makeNumberTexture(value: number): THREE.CanvasTexture {
   const size = 256;
@@ -17,43 +13,12 @@ function makeNumberTexture(value: number): THREE.CanvasTexture {
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
-  const style = styleForValue(value);
-  // Bake tile body color into the texture so Mesh color can stay white —
-  // otherwise material tint multiplies numerals and kills contrast.
-  ctx.fillStyle = hexToCss(style.color);
-  ctx.fillRect(0, 0, size, size);
-  ctx.fillStyle = style.facePlate ?? 'rgba(255,255,255,0.1)';
-  const pad = 28;
-  roundRect(ctx, pad, pad, size - pad * 2, size - pad * 2, 36);
-  ctx.fill();
-  ctx.fillStyle = textColorForValue(value);
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  const label = formatTileLabel(value);
-  const fontSize = tileLabelFontSize(label);
-  ctx.font = `700 ${fontSize}px "Space Grotesk", "Avenir Next", sans-serif`;
-  ctx.fillText(label, size / 2, size / 2 + 4);
+  // Transparent canvas + glass plate + outlined numeral (see-through depth).
+  drawTranslucentTileFace(ctx, value, size);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
   return tex;
-}
-
-function roundRect(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number,
-): void {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
 }
 
 interface TileMesh {
@@ -115,24 +80,25 @@ export class TileRenderer {
   private makeMesh(value: number): THREE.Mesh {
     const style = styleForValue(value);
     const map = this.tex(value);
+    const opts = translucentMaterialOptions(style);
     const mats = Array.from({ length: 6 }, () => {
       const m = new THREE.MeshStandardMaterial({
-        // White multiply keeps baked texture numerals at full luminance.
-        color: 0xffffff,
-        emissive: style.emissive,
-        emissiveIntensity: style.emissiveIntensity * 0.55,
-        transparent: style.opacity < 1,
-        opacity: style.opacity,
-        roughness: 0.42,
-        metalness: 0.06,
+        color: opts.color,
+        emissive: opts.emissive,
+        emissiveIntensity: opts.emissiveIntensity,
+        transparent: true,
+        opacity: opts.opacity,
+        roughness: opts.roughness,
+        metalness: opts.metalness,
         map,
-        depthWrite: style.opacity >= 0.95,
+        depthWrite: false,
       });
       return m;
     });
     const mesh = new THREE.Mesh(this.geo, mats);
     mesh.castShadow = false;
     mesh.receiveShadow = false;
+    mesh.renderOrder = 1;
     return mesh;
   }
 

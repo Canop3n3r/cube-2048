@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { contrastRatio } from '../src/render/contrast';
 import { faceBackgroundForValue, textColorForValue } from '../src/render/colors';
+import { outlineForValue } from '../src/render/tileAppearance';
 import { WIN_TILE } from '../src/engine/win';
 
 describe('tile numeral contrast', () => {
-  it('keeps 2 and 4 numerals at ≥4.5:1 against their faces', () => {
+  it('keeps 2 and 4 numerals at ≥4.5:1 against glass face + outline', () => {
     for (const v of [2, 4]) {
-      const ratio = contrastRatio(textColorForValue(v), faceBackgroundForValue(v));
-      expect(ratio).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(textColorForValue(v), faceBackgroundForValue(v))).toBeGreaterThanOrEqual(
+        4.5,
+      );
+      expect(contrastRatio(textColorForValue(v), outlineForValue(v))).toBeGreaterThanOrEqual(4.5);
     }
   });
 

@@ -47,6 +47,7 @@ Classic 2048 merge in 4×4×4. Game over only when no axis has a legal move. Win
 ## Accessibility & layout notes
 
 - Default camera is a slight ¾ angle so depth layers stay readable.
+- Numbered tiles are translucent glass (transparent materials, `depthWrite: false`) with outlined numerals so rear tiles stay visible through the front.
 - New Game confirms when the run has progress; Game Over offers Undo when available.
 - Short landscape docks joysticks to side rails so the cube keeps vertical space.
 - Primary controls target ≥44×44 px; viewport allows pinch-zoom while the canvas/sticks keep `touch-action: none`.
