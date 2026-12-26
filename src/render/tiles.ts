@@ -3,20 +3,25 @@ import { SIZE, coordOf } from '../engine/grid';
 import type { Board } from '../engine/types';
 import { mergeTierForValue, type MergeTier } from '../engine/mergeFx';
 import { styleForValue } from './colors';
-import { drawTranslucentTileFace, translucentMaterialOptions } from './tileAppearance';
+import { drawTileFaceLayer, translucentMaterialOptions, type TileFaceLayer } from './tileAppearance';
 
 const TILE_SCALE = 0.68; // ~65–70% of cell
 
-function makeNumberTexture(value: number): THREE.CanvasTexture {
+interface TileTextures {
+  map: THREE.CanvasTexture;
+  alphaMap: THREE.CanvasTexture;
+  emissiveMap: THREE.CanvasTexture;
+}
+
+function makeFaceTexture(value: number, layer: TileFaceLayer): THREE.CanvasTexture {
   const size = 256;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
-  // Transparent canvas + glass plate + outlined numeral (see-through depth).
-  drawTranslucentTileFace(ctx, value, size);
+  drawTileFaceLayer(ctx, value, layer, size);
   const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
+  if (layer === 'color') tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
   return tex;
 }
@@ -43,7 +48,7 @@ export class TileRenderer {
   private readonly cellSize: number;
   private readonly tiles = new Map<string, TileMesh>();
   private readonly geo: THREE.BufferGeometry;
-  private readonly textureCache = new Map<number, THREE.CanvasTexture>();
+  private readonly textureCache = new Map<number, TileTextures>();
   private readonly trails: PathTrail[] = [];
   private shakeT = 0;
   private shakeAxis: THREE.Vector3 = new THREE.Vector3(1, 0, 0);
@@ -57,10 +62,14 @@ export class TileRenderer {
     this.geo = new THREE.BoxGeometry(s, s, s);
   }
 
-  private tex(value: number): THREE.CanvasTexture {
+  private tex(value: number): TileTextures {
     let t = this.textureCache.get(value);
     if (!t) {
-      t = makeNumberTexture(value);
+      t = {
+        map: makeFaceTexture(value, 'color'),
+        alphaMap: makeFaceTexture(value, 'alpha'),
+        emissiveMap: makeFaceTexture(value, 'emissive'),
+      };
       this.textureCache.set(value, t);
     }
     return t;
@@ -79,22 +88,8 @@ export class TileRenderer {
 
   private makeMesh(value: number): THREE.Mesh {
     const style = styleForValue(value);
-    const map = this.tex(value);
-    const opts = translucentMaterialOptions(style);
-    const mats = Array.from({ length: 6 }, () => {
-      const m = new THREE.MeshStandardMaterial({
-        color: opts.color,
-        emissive: opts.emissive,
-        emissiveIntensity: opts.emissiveIntensity,
-        transparent: true,
-        opacity: opts.opacity,
-        roughness: opts.roughness,
-        metalness: opts.metalness,
-        map,
-        depthWrite: false,
-      });
-      return m;
-    });
+    const options = { ...translucentMaterialOptions(style), ...this.tex(value) };
+    const mats = Array.from({ length: 6 }, () => new THREE.MeshStandardMaterial(options));
     const mesh = new THREE.Mesh(this.geo, mats);
     mesh.castShadow = false;
     mesh.receiveShadow = false;

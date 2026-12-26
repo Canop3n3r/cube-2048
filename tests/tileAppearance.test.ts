@@ -20,7 +20,7 @@ describe('translucent tile appearance', () => {
       expect(mat.opacity, `2^${exp}`).toBeLessThan(1);
       expect(mat.opacity, `2^${exp}`).toBeLessThanOrEqual(0.72);
       expect(mat.opacity, `2^${exp}`).toBeGreaterThan(0.35);
-      expect(mat.color, `2^${exp}`).toBe(style.color);
+      expect(mat.color, `2^${exp} leaves the color map untinted`).toBe(0xffffff);
     }
   });
 

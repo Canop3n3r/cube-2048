@@ -1,5 +1,5 @@
 import type { TileStyle } from './colors';
-import { textColorForValue } from './colors';
+import { styleForValue, textColorForValue } from './colors';
 import { formatTileLabel, tileLabelFontSize } from '../engine/win';
 
 /** Dark halo for bright numerals. */
@@ -10,7 +10,7 @@ export const NUMERAL_OUTLINE_LIGHT = '#f8fafc';
 export const NUMERAL_OUTLINE = NUMERAL_OUTLINE_DARK;
 
 /**
- * White face-plate alpha on the canvas (not an opaque color bake).
+ * Coverage of the glass plate, separate from the numeral's coverage.
  * Low values get a stronger frost so dark digits stay readable.
  */
 export function facePlateAlphaForValue(value: number): number {
@@ -39,9 +39,8 @@ export function translucentMaterialOptions(style: TileStyle): {
   metalness: number;
 } {
   return {
-    // Glass tint lives on the material; the canvas map stays mostly clear
-    // with a soft white frost + outlined numeral so faces don't seal shut.
-    color: style.color,
+    // The color map already contains the glass tint and the numeral colors.
+    color: 0xffffff,
     emissive: style.emissive,
     emissiveIntensity: style.emissiveIntensity,
     transparent: true,
@@ -52,20 +51,25 @@ export function translucentMaterialOptions(style: TileStyle): {
   };
 }
 
-/**
- * Draw a translucent frost plate + outlined numeral onto a cleared canvas.
- * Corners stay fully transparent so rear tiles remain visible through the cube.
- */
-export function drawTranslucentTileFace(
+export type TileFaceLayer = 'color' | 'alpha' | 'emissive';
+
+/** Draw a face layer using the same glyph placement for color and both masks. */
+export function drawTileFaceLayer(
   ctx: CanvasRenderingContext2D,
   value: number,
+  layer: TileFaceLayer,
   size = 256,
 ): void {
-  ctx.clearRect(0, 0, size, size);
-  const pad = 32;
-  ctx.fillStyle = `rgba(255,255,255,${facePlateAlphaForValue(value)})`;
-  roundRect(ctx, pad, pad, size - pad * 2, size - pad * 2, 36);
-  ctx.fill();
+  // Extend the tint through the clear corners so mipmaps never blend in black.
+  const tint = styleForValue(value).color.toString(16).padStart(6, '0');
+  ctx.fillStyle = layer === 'color' ? `#${tint}` : layer === 'alpha' ? '#000000' : '#ffffff';
+  ctx.fillRect(0, 0, size, size);
+  if (layer === 'alpha') {
+    const pad = 32;
+    ctx.fillStyle = `rgba(255,255,255,${facePlateAlphaForValue(value)})`;
+    roundRect(ctx, pad, pad, size - pad * 2, size - pad * 2, 36);
+    ctx.fill();
+  }
 
   const label = formatTileLabel(value);
   const fontSize = tileLabelFontSize(label);
@@ -78,10 +82,11 @@ export function drawTranslucentTileFace(
   ctx.lineJoin = 'round';
   ctx.miterLimit = 2;
   ctx.lineWidth = Math.max(7, fontSize * 0.14);
-  ctx.strokeStyle = outlineForValue(value);
+  const glyphMask = layer === 'alpha' ? '#ffffff' : '#000000';
+  ctx.strokeStyle = layer === 'color' ? outlineForValue(value) : glyphMask;
   ctx.strokeText(label, x, y);
 
-  ctx.fillStyle = textColorForValue(value);
+  ctx.fillStyle = layer === 'color' ? textColorForValue(value) : glyphMask;
   ctx.fillText(label, x, y);
 }
 
